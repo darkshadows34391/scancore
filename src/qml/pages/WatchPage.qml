@@ -667,7 +667,8 @@ Rectangle {
     }
     function castCurrent() {
         if (!castDevice || !currentUrl) return
-        Cast.play(castDevice, Object.assign({}, currentVideo, { url: currentUrl }),
+        Cast.play(castDevice, Object.assign({}, currentVideo, { url: currentUrl,
+                  subtitleChoice: (player.item && player.item.player && player.item.player.subtitleChoice) || App.settings.subtitleChoice || "" }),
                   [series.title, episodeLine].filter(Boolean).join(" · "), series.cover || media.cover || "",
                   position > 5 ? position : resumeAt)
     }

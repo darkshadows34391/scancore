@@ -466,7 +466,8 @@ public:
         m_subs.clear();
         for (const auto &value : subtitles) {
             const auto track = value.toMap().value(QStringLiteral("url")).toString();
-            if (roku::subtitleUrlForRoku(track)) {
+            const auto path = QUrl(track).path().toLower();
+            if (path.endsWith(QLatin1String(".srt")) || path.endsWith(QLatin1String(".ttml")) || path.endsWith(QLatin1String(".dfxp"))) {
                 m_subs = track;
                 break;
             }
@@ -1093,11 +1094,36 @@ void Cast::play(const QString &deviceId, const QVariantMap &video, const QString
         return;
     }
     QVariantList subtitles;
-    for (const auto &value : video.value(QStringLiteral("subtitles")).toList()) {
-        const auto track = value.toMap();
-        const auto shared = m_proxy->share(QUrl(track.value(QStringLiteral("url")).toString()), headers, it->host);
+    const auto tracks = video.value(QStringLiteral("subtitles")).toList();
+    const auto choice = video.value(QStringLiteral("subtitleChoice")).toString().toLower();
+    int picked = -1;
+    auto score = [&](const QVariantMap &track) {
+        const auto lang = track.value(QStringLiteral("lang")).toString().toLower();
+        if (!choice.isEmpty() && choice != QLatin1String("off") && (lang.contains(choice) || choice.contains(lang)))
+            return 3;
+        if (lang.startsWith(QLatin1String("en")) || lang.contains(QLatin1String("english")))
+            return 2;
+        return 1;
+    };
+    int best = 0;
+    for (int i = 0; i < tracks.size(); ++i) {
+        const int fit = score(tracks[i].toMap());
+        if (fit > best) {
+            best = fit;
+            picked = i;
+        }
+    }
+    m_subtitlesSent = false;
+    for (int i = 0; i < tracks.size(); ++i) {
+        const auto track = tracks[i].toMap();
+        const QUrl subUrl(track.value(QStringLiteral("url")).toString());
+        const auto shared = it->kind == QLatin1String("roku") && i == picked
+            ? m_proxy->shareSubtitle(subUrl, headers, it->host)
+            : m_proxy->share(subUrl, headers, it->host);
         if (!shared.isEmpty())
             subtitles.append(QVariantMap{{"url", shared}, {"lang", track.value(QStringLiteral("lang"))}});
+        if (it->kind == QLatin1String("roku") && i == picked && !shared.isEmpty())
+            m_subtitlesSent = true;
     }
     if (it->kind == QLatin1String("dlna"))
         m_session = std::make_unique<DlnaSession>(*it, m_network);

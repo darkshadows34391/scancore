@@ -199,7 +199,8 @@ QString parseActiveAppId(const QByteArray &xml) {
 
 bool subtitleUrlForRoku(const QString &url) {
     const auto path = QUrl(url).path().toLower();
-    return path.endsWith(QLatin1String(".srt")) || path.endsWith(QLatin1String(".ttml")) || path.endsWith(QLatin1String(".dfxp"));
+    return path.endsWith(QLatin1String(".srt")) || path.endsWith(QLatin1String(".ttml")) || path.endsWith(QLatin1String(".dfxp"))
+        || path.endsWith(QLatin1String(".vtt")) || path.endsWith(QLatin1String(".ass")) || path.endsWith(QLatin1String(".ssa"));
 }
 
 QUrl playOnRokuUrl(const QHostAddress &host, int port, const QString &mediaUrl, const QString &title, const QString &format, bool launch,

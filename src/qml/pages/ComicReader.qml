@@ -694,6 +694,15 @@ Rectangle {
     Connections {
         target: reader.task
         function onFinished() {
+            if ((!reader.task.result || !reader.task.result.panels || reader.task.result.panels.length === 0)) {
+                const chapter = reader.chapters[reader.index] || {}
+                const next = (chapter.alternates || []).find(a => a.url && a.url !== chapter.url)
+                if (next) {
+                    reader.chapters[reader.index] = Object.assign({}, chapter, { url: next.url, key: next.key || next.url, alternates: (chapter.alternates || []).filter(a => a.url !== next.url) })
+                    reader.task = Comics.panels(next.url, reader.series.id, next.key || next.url, chapter.title || "")
+                    return
+                }
+            }
             // A chapter switched to in the strip is there already.
             if (reader.stripChapters[reader.index]) return
             reader.stripFill()
@@ -720,7 +729,18 @@ Rectangle {
                 }
             })
         }
-        function onFailed(error) { reader.showControls() }
+        function onFailed(error) {
+            const chapter = reader.chapters[reader.index] || {}
+            const alternates = chapter.alternates || []
+            const next = alternates.find(a => a.url && a.url !== chapter.url && !(reader.triedUrls || {})[a.url])
+            if (next) {
+                reader.triedUrls = Object.assign({}, reader.triedUrls || {}, { [chapter.url]: true })
+                reader.chapters[reader.index] = Object.assign({}, chapter, { url: next.url, key: next.key || next.url })
+                reader.task = Comics.panels(next.url, reader.series.id, next.key || next.url, chapter.title || "")
+                return
+            }
+            reader.showControls()
+        }
     }
 
     // ------------------------------------------------------------ progress
@@ -2457,6 +2477,13 @@ Rectangle {
                                             run: () => continueOn.send(device) })
                         list.push({ text: fullScreen.fullScreen ? qsTr("Leave full screen") : qsTr("Full screen"),
                                     icon: fullScreen.fullScreen ? "minimize" : "maximize", run: () => fullScreen.toggle() })
+                        const alternates = (reader.unit.alternates || []).filter(a => a.url && a.url !== reader.unit.url)
+                        if (alternates.length)
+                            list.push({ text: qsTr("Switch source / scanlation"), icon: "languages", run: () => {
+                                const next = alternates[0]
+                                reader.chapters[reader.index] = Object.assign({}, reader.unit, { url: next.url, key: next.key || next.url })
+                                reader.load(reader.index)
+                            } })
                         }
                         moreMenu.openAt(moreActions, moreActions.width, moreActions.height, list)
                     }

@@ -29,7 +29,8 @@ Dialog {
 
     readonly property var shown: {
         const q = query.trim().toLowerCase()
-        return q ? sources.filter(s => (s.label + " " + (s.languageName || "") + " " + site(s)).toLowerCase().indexOf(q) >= 0) : sources
+        const listed = sources.filter(s => !App.sourceListed || App.sourceListed(s.key, s.language || ""))
+        return q ? listed.filter(s => (s.label + " " + (s.languageName || "") + " " + site(s)).toLowerCase().indexOf(q) >= 0) : listed
     }
     // Headings and sources in one list: pinned first, then each language.
     readonly property var rows: {

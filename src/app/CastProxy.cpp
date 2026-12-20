@@ -1,10 +1,12 @@
 #include "CastProxy.h"
 
 #include "CastRoku.h"
+#include "core/SubtitleConvert.h"
 
 #include <QUdpSocket>
 
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QNetworkAccessManager>
@@ -164,11 +166,23 @@ QString CastProxy::wrap(const QString &token, const QUrl &target) const {
     if (name.isEmpty())
         name = QStringLiteral("media");
     // Roku decides HLS vs MP4 from videoFormat and from the path suffix.
-    if (m_shares.value(token).playlist && !name.contains(QLatin1Char('.')))
+    if (m_shares.value(token).asSrt)
+        name = QStringLiteral("subs.srt");
+    else if (m_shares.value(token).playlist && !name.contains(QLatin1Char('.')))
         name += QLatin1String(".m3u8");
     return QStringLiteral("%1/r/%2/%3/%4")
         .arg(m_host, token, QString::fromLatin1(target.toEncoded().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)),
              QString::fromLatin1(QUrl::toPercentEncoding(name)));
+}
+
+QString CastProxy::shareSubtitle(const QUrl &url, const Headers &headers, const QHostAddress &device) {
+    const auto shared = share(url, headers, device);
+    if (shared.isEmpty())
+        return {};
+    const auto token = QUrl(shared).path().split(QLatin1Char('/'), Qt::SkipEmptyParts).value(1);
+    if (auto share = m_shares.find(token); share != m_shares.end())
+        share->asSrt = true;
+    return wrap(token, url);
 }
 
 QString CastProxy::share(const QUrl &url, const Headers &headers, const QHostAddress &device, double startAt, bool playlist) {
@@ -342,14 +356,16 @@ void CastProxy::relay(QTcpSocket *socket, const QString &token, const QUrl &targ
     // fetch the body even when the TV only asked for headers (Roku does).
     const bool playlist = path.endsWith(QLatin1String(".m3u8")) || path.endsWith(QLatin1String(".m3u")) ||
                           m_shares.value(token).playlist;
-    auto *reply = (head && !playlist && !path.endsWith(QLatin1String(".srt"))) ? m_network->head(request) : m_network->get(request);
+    const bool asSrt = m_shares.value(token).asSrt;
+    auto *reply = (head && !playlist && !asSrt && !path.endsWith(QLatin1String(".srt"))) ? m_network->head(request) : m_network->get(request);
     // Goes with the connection.
     reply->setParent(socket);
     reply->setReadBufferSize(kHighWater);
     QPointer<QTcpSocket> client(socket);
     // Playlists are rewritten and SubRip turned into WebVTT, so they come
     // whole; everything else streams.
-    auto whole = std::make_shared<bool>(playlist || path.endsWith(QLatin1String(".srt")));
+    auto whole = std::make_shared<bool>(playlist || asSrt || path.endsWith(QLatin1String(".srt")) || path.endsWith(QLatin1String(".vtt"))
+                                        || path.endsWith(QLatin1String(".ass")) || path.endsWith(QLatin1String(".ssa")));
     auto started = std::make_shared<bool>(false);
     const auto start = [=, this] {
         if (*started || !client)
@@ -394,7 +410,37 @@ void CastProxy::relay(QTcpSocket *socket, const QString &token, const QUrl &targ
                 return respond(client, 502);
             auto body = reply->readAll();
             QByteArray type = "application/vnd.apple.mpegurl";
-            if (path.endsWith(QLatin1String(".srt"))) {
+            if (asSrt) {
+                if (body.startsWith("#EXTM3U")) {
+                    QByteArray joined;
+                    const auto base = reply->url();
+                    for (auto line : QString::fromUtf8(body).split(QLatin1Char('\n'))) {
+                        line = line.trimmed();
+                        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+                            continue;
+                        const auto part = base.resolved(QUrl(line));
+                        QNetworkRequest segment(part);
+                        segment.setHeader(QNetworkRequest::UserAgentHeader, Http::userAgent());
+                        for (const auto &[name, value] : m_shares.value(token).headers)
+                            segment.setRawHeader(name, value);
+                        segment.setTransferTimeout(20000);
+                        auto *got = m_network->get(segment);
+                        QEventLoop wait;
+                        QObject::connect(got, &QNetworkReply::finished, &wait, &QEventLoop::quit);
+                        wait.exec();
+                        joined += got->readAll();
+                        if (!joined.endsWith('\n'))
+                            joined += '\n';
+                        got->deleteLater();
+                    }
+                    body = joined;
+                }
+                if (subs::needsSrt(path, body) || !body.contains("-->"))
+                    body = subs::toSrt(body);
+                else if (!body.contains(',') && body.contains("-->"))
+                    body = subs::toSrt(body);
+                type = "application/x-subrip; charset=utf-8";
+            } else if (path.endsWith(QLatin1String(".srt"))) {
                 body = srtToVtt(body);
                 type = "text/vtt; charset=utf-8";
             } else if (body.startsWith("#EXTM3U")) {

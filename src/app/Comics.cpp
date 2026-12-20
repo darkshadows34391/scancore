@@ -4,6 +4,7 @@
 #include "sources/addons/Addon.h"
 
 #include "App.h"
+#include "core/ChapterMerge.h"
 #include "core/QuietSites.h"
 #include "Downloads.h"
 #include "Library.h"
@@ -718,6 +719,44 @@ Task *Comics::resolve(const QVariantMap &item, const QString &only, const QStrin
 }
 
 QVariantList Comics::fetchUnits(const QString &url) { return chaptersToUnits(requireSource(url)->chapters(url)); }
+
+Task *Comics::unifiedChapters(const QVariantMap &series) {
+    return Task::run([series]() -> QVariant {
+        const auto title = series.value(QStringLiteral("title")).toString();
+        QVariantList lists;
+        const auto ownUrl = series.value(QStringLiteral("sourceUrl")).toString();
+        if (!ownUrl.isEmpty()) {
+            try {
+                lists.append(QVariantMap{{"source", series.value(QStringLiteral("source"))},
+                                         {"chapters", chaptersToUnits(requireSource(ownUrl)->chapters(ownUrl))}});
+            } catch (const Error &) {
+            }
+        }
+        for (const auto &source : Registry::all()) {
+            if (!source->enabled() || source->key() == QLatin1String("local") || source->key() == series.value(QStringLiteral("source")).toString())
+                continue;
+            if (!chapters::englishLanguage(source->language()) || !App::instance()->sourceListed(source->key(), source->language()))
+                continue;
+            try {
+                const auto found = source->search(title);
+                QString match;
+                for (const auto &item : found) {
+                    if (item.title.compare(title, Qt::CaseInsensitive) == 0) {
+                        match = item.url;
+                        break;
+                    }
+                    if (match.isEmpty())
+                        match = item.url;
+                }
+                if (match.isEmpty())
+                    continue;
+                lists.append(QVariantMap{{"source", source->key()}, {"chapters", chaptersToUnits(source->chapters(match))}});
+            } catch (const Error &) {
+            }
+        }
+        return chapters::merge(lists);
+    });
+}
 
 Task *Comics::series(const QString &url, const QVariantMap &summary) {
     return Task::run([url, summary]() -> QVariant {

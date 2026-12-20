@@ -42,6 +42,7 @@ class Cast : public QObject {
     Q_PROPERTY(QString probeError READ probeError NOTIFY devicesChanged)
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(double duration READ duration NOTIFY positionChanged)
+    Q_PROPERTY(bool subtitlesSent READ subtitlesSent NOTIFY stateChanged)
 
 public:
     static Cast *instance();
@@ -57,6 +58,7 @@ public:
     QString probeError() const { return m_probeError; }
     double position() const { return m_position; }
     double duration() const { return m_duration; }
+    bool subtitlesSent() const { return m_subtitlesSent; }
 
     // Looks for devices on the network for a few seconds (the list keeps
     // what it found before).
@@ -125,6 +127,7 @@ private:
     QString m_playTitle;
     QString m_playCover;
     bool m_playHls = false;
+    bool m_subtitlesSent = false;
     QString m_probeError;
 };
 

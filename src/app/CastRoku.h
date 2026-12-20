@@ -45,7 +45,8 @@ QString pickReceiver(const QList<AppInfo> &apps);
 // /query/active-app id, or empty on the home screen.
 QString parseActiveAppId(const QByteArray &xml);
 bool ecpSuccess(int status);
-// Media Assistant videoSubs accepts .srt, .ttml and .dfxp.
+// Media Assistant videoSubs accepts .srt, .ttml and .dfxp. The cast proxy
+// converts WebVTT, ASS and HLS subtitle playlists to .srt before this check.
 bool subtitleUrlForRoku(const QString &url);
 
 QString videoFormat(bool hls, const QUrl &url);

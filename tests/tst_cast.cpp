@@ -134,7 +134,7 @@ private slots:
         QVERIFY(roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.srt")));
         QVERIFY(roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.ttml")));
         QVERIFY(roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.dfxp")));
-        QVERIFY(!roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.vtt")));
+        QVERIFY(roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.vtt")));
     }
 
     void picksLanAddressNotCellularNames() {

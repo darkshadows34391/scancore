@@ -12,6 +12,10 @@ add_library(scancore_core STATIC
     core/QuietSites.cpp
     core/Text.cpp
     core/SubtitleSync.cpp
+    core/SubtitleConvert.cpp
+    core/SubtitleConvert.h
+    core/ChapterMerge.cpp
+    core/ChapterMerge.h
     core/Epub.cpp
     core/Aes.cpp
     core/Ed25519.cpp

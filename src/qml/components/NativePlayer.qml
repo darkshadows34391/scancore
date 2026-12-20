@@ -321,12 +321,14 @@ Item {
         property real level: 0
         property real seekTo: 0
         property real speedBefore: 1
-        readonly property bool swipes: root.phone && App.settings.playerSwipes !== false
+        readonly property bool swipes: App.settings.playerSwipes !== false
+        property bool held: false
         Timer { id: clickDelay; interval: 240; property real x: 0; onTriggered: root.phone ? root.tapped() : root.togglePause() }
         Timer {
             id: holdTimer
-            interval: 450
+            interval: 280
             onTriggered: {
+                touch.held = true
                 if (!root.phone || App.settings.playerHoldSpeed === false || touch.gesture !== "" || !player.loaded || player.paused) return
                 touch.gesture = "hold"
                 touch.speedBefore = player.speed
@@ -336,16 +338,20 @@ Item {
         }
         onPressed: (mouse) => {
             gesture = ""
+            held = false
             start = Qt.point(mouse.x, mouse.y)
+            seekTo = player.position
             holdTimer.restart()
         }
         onPositionChanged: (mouse) => {
             const dx = mouse.x - start.x, dy = mouse.y - start.y
-            if (gesture === "" && swipes && Math.max(Math.abs(dx), Math.abs(dy)) > 18) {
+            if (gesture === "" && held && Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) && player.duration > 0) {
+                if (gesture === "hold") player.speed = speedBefore
+                gesture = "seek"
+                clickDelay.stop()
+            } else if (gesture === "" && swipes && root.phone && Math.max(Math.abs(dx), Math.abs(dy)) > 18 && Math.abs(dy) >= Math.abs(dx)) {
                 holdTimer.stop()
-                if (Math.abs(dx) > Math.abs(dy)) {
-                    if (player.duration > 0) gesture = "seek"
-                } else if (start.x < width / 2 && App.screenBrightness() >= 0) {
+                if (start.x < width / 2 && App.screenBrightness() >= 0) {
                     gesture = "brightness"
                     startLevel = App.screenBrightness()
                 } else {
@@ -354,8 +360,8 @@ Item {
                 }
             }
             if (gesture === "seek") {
-                // The width of the screen is a minute and a half.
-                seekTo = Math.max(0, Math.min(player.duration, player.position + dx / width * 90))
+                // Hold, then slide: the screen width covers the episode.
+                seekTo = Math.max(0, Math.min(player.duration, player.position + dx / Math.max(1, width) * Math.max(90, player.duration * 0.35)))
             } else if (gesture === "brightness" || gesture === "volume") {
                 level = Math.max(0, Math.min(1, startLevel - dy / (height * 0.8)))
                 if (gesture === "brightness") App.setScreenBrightness(level)
@@ -401,7 +407,7 @@ Item {
             id: seekText
             anchors.centerIn: parent
             readonly property real delta: touch.seekTo - player.position
-            text: (delta < 0 ? "−" : "+") + root.formatTime(Math.abs(delta)) + "   " + root.formatTime(touch.seekTo) + " / " + root.formatTime(player.duration)
+            text: root.formatTime(touch.seekTo) + " (" + (delta < 0 ? "−" : "+") + root.formatTime(Math.abs(delta)) + ")"
             color: "white"
             font.family: Theme.fontSans
             font.pixelSize: Theme.textMd
@@ -469,10 +475,25 @@ Item {
         color: "#e4e4e7"
     }
 
+    Row {
+        anchors.centerIn: parent
+        spacing: 18
+        visible: root.controlsShown && root.ownControls && player.loaded && !player.buffering && touch.gesture === ""
+        IconButton { iconName: "rotate-ccw"; iconColor: "white"; diameter: 48; tip: qsTr("Back 10 seconds"); onClicked: root.seekBy(-10) }
+        IconButton {
+            iconName: player.paused || player.ended ? "play" : "pause"
+            iconColor: "white"
+            diameter: 64
+            iconSize: 28
+            onClicked: player.ended ? player.seek(0) : root.togglePause()
+        }
+        IconButton { iconName: "rotate-cw"; iconColor: "white"; diameter: 48; tip: qsTr("Forward 10 seconds"); onClicked: root.seekBy(10) }
+    }
+
     // A tap target in the middle while paused (phones above all).
     IconButton {
         anchors.centerIn: parent
-        visible: player.paused && !player.buffering && player.loaded && !player.ended
+        visible: !root.controlsShown && player.paused && !player.buffering && player.loaded && !player.ended
         diameter: 64
         iconSize: 30
         iconName: "play"
@@ -707,7 +728,7 @@ Item {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 leftPadding: 8
-                text: root.formatTime(seekBar.pressed ? seekBar.value : player.position) + " / " + root.formatTime(player.duration)
+                text: root.formatTime(seekBar.pressed ? seekBar.value : player.position) + "  −" + root.formatTime(Math.max(0, player.duration - (seekBar.pressed ? seekBar.value : player.position)))
                 color: "#e4e4e7"
                 font.family: Theme.fontSans
                 font.pixelSize: Theme.textSm

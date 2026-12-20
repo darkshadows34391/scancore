@@ -62,6 +62,16 @@ Rectangle {
                 font.pixelSize: Theme.textSm
                 wrapMode: Text.Wrap
             }
+            Text {
+                width: parent.width
+                visible: Cast.subtitlesSent
+                horizontalAlignment: Text.AlignHCenter
+                text: qsTr("Subtitles sent — press * on your Roku remote if Closed Captions are off")
+                color: "#a1a1aa"
+                font.family: Theme.fontSans
+                font.pixelSize: Theme.textXs
+                wrapMode: Text.Wrap
+            }
             Slider {
                 id: bar
                 width: parent.width

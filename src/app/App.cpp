@@ -1,4 +1,5 @@
 #include "App.h"
+#include "core/ChapterMerge.h"
 #include "core/QuietSites.h"
 #include "KeepAwake.h"
 
@@ -263,6 +264,9 @@ const QVariantMap kDefaults{
     {"catalogAnime", "anilist"},
     // Content language "All sources" searches; empty for every language.
     {"sourceLanguages", ""},
+    {"englishOnlySources", false},
+    {"hiddenSources", QStringList()},
+    {"unifiedChapters", false},
     {"onboarded", false},
     {"autoUpdate", true},
     // Extension updates signed with a trusted key install by themselves.
@@ -697,6 +701,23 @@ QVariantMap App::startAction() const {
 
 QVariant App::plain(const QVariant &value) {
     return value.metaType() == QMetaType::fromType<QJSValue>() ? value.value<QJSValue>().toVariant() : value;
+}
+
+bool App::sourceListed(const QString &key, const QString &language) const {
+    const auto hidden = m_settings.value(QStringLiteral("hiddenSources")).toStringList();
+    if (hidden.contains(key))
+        return false;
+    if (m_settings.value(QStringLiteral("englishOnlySources")).toBool() && !chapters::englishLanguage(language))
+        return false;
+    return true;
+}
+
+void App::setSourceHidden(const QString &key, bool hidden) {
+    auto keys = m_settings.value(QStringLiteral("hiddenSources")).toStringList();
+    keys.removeAll(key);
+    if (hidden)
+        keys.append(key);
+    setSetting(QStringLiteral("hiddenSources"), keys);
 }
 
 void App::pinnedFirst(QVariantList &sources) {
