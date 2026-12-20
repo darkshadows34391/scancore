@@ -3,6 +3,10 @@ name: Android
 # Debug arm64 APK for phones such as the Galaxy S25+. Pull requests and
 # "Run workflow" both produce android-arm64.apk as a run artifact. Release
 # builds stay on the Release workflow (signed, arm64 and armv7).
+# In-app updates read GitHub Releases on darkshadows34391/scancore:
+# tag vX.Y.Z newer than the installed version, asset android-arm64.apk or
+# SCANCORE-X.Y.Z-android-arm64.apk.
+# The APK must be signed with the same certificate as the installed copy.
 on:
   pull_request:
   workflow_dispatch:

@@ -20,6 +20,7 @@
 #include "core/Profiles.h"
 #include "Profiles.h"
 #include "sources/catalogue/Tmdb.h"
+#include "core/AppUpdate.h"
 #include "core/Http.h"
 #include "core/ImageCache.h"
 #include "extensions/ExtensionSource.h"
@@ -1081,7 +1082,7 @@ void App::stackBefore(QObject *item, QObject *sibling) const {
 
 Task *App::checkForUpdate() {
     return Task::run([this]() -> QVariant {
-        const auto doc = Http::getJson(QUrl(QStringLiteral("https://api.github.com/repos/medium-gh/scancore/releases/latest")),
+        const auto doc = Http::getJson(appupdate::latestReleaseUrl(),
                                        {{"Accept", "application/vnd.github+json"}});
         const auto release = doc.object();
         auto tag = release.value("tag_name").toString();

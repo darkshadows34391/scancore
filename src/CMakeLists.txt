@@ -23,6 +23,8 @@ add_library(scancore_core STATIC
     core/StreamRelay.cpp
     core/VideoSave.cpp
     core/UpdateRules.cpp
+    core/AppUpdate.cpp
+    core/AppUpdate.h
     core/ThemeLook.cpp
     core/Backups.cpp
     extensions/AnimeSource.cpp

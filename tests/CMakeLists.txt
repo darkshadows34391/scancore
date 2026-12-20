@@ -144,6 +144,11 @@ target_include_directories(scancore_video_tests PRIVATE ${PROJECT_SOURCE_DIR}/sr
 target_link_libraries(scancore_video_tests PRIVATE scancore_core Qt6::Test)
 add_test(NAME video COMMAND scancore_video_tests)
 
+# In-app updates: fork release URL, Android arm64 asset names, version tags.
+qt_add_executable(scancore_appupdate_tests tst_appupdate.cpp)
+target_link_libraries(scancore_appupdate_tests PRIVATE scancore_core Qt6::Test)
+add_test(NAME appupdate COMMAND scancore_appupdate_tests)
+
 # Casting helpers: Roku SSDP/ECP parsing, Play on Roku URLs, HLS start offset.
 qt_add_executable(scancore_cast_tests tst_cast.cpp
     ${PROJECT_SOURCE_DIR}/src/app/CastRoku.cpp ${PROJECT_SOURCE_DIR}/src/app/CastRoku.h

@@ -6,7 +6,6 @@
 #include <QNetworkInterface>
 #include <QRegularExpression>
 #include <QUdpSocket>
-#include <QUrlQuery>
 #include <QXmlStreamReader>
 
 namespace sc::roku {
@@ -211,16 +210,24 @@ QUrl playOnRokuUrl(const QHostAddress &host, int port, const QString &mediaUrl, 
                          : appId == kPlayOnRokuId ? QStringLiteral("/input/") + appId
                                                   : QStringLiteral("/input");
     QUrl url = ecpUrl(host, port, path);
-    QUrlQuery query;
-    query.addQueryItem(QStringLiteral("t"), QStringLiteral("v"));
-    query.addQueryItem(QStringLiteral("u"), mediaUrl);
-    query.addQueryItem(QStringLiteral("k"), QStringLiteral("(null)"));
-    query.addQueryItem(QStringLiteral("videoName"), title.isEmpty() ? QStringLiteral("(null)") : title);
-    query.addQueryItem(QStringLiteral("videoFormat"), format);
+    // QUrlQuery::FullyEncoded leaves ':', '/', '(' and ')' raw. Roku ECP and
+    // Media Assistant require every value percent-encoded, including those.
+    const auto encoded = [](const QString &value) { return QString::fromLatin1(QUrl::toPercentEncoding(value)); };
+    QStringList query;
+    const auto add = [&](const QString &key, const QString &value) {
+        query.append(key + QLatin1Char('=') + encoded(value));
+    };
+    add(QStringLiteral("u"), mediaUrl);
+    add(QStringLiteral("t"), QStringLiteral("v"));
+    if (appId == kPlayOnRokuId)
+        add(QStringLiteral("k"), QStringLiteral("(null)"));
+    if (!format.isEmpty())
+        add(QStringLiteral("videoFormat"), format);
+    if (!title.isEmpty())
+        add(QStringLiteral("videoName"), title);
     if (subtitleUrlForRoku(subsUrl))
-        query.addQueryItem(QStringLiteral("videoSubs"), subsUrl);
-    // Fully encoded: Media Assistant rejects a deeplink whose media URL is not escaped.
-    url.setQuery(query.toString(QUrl::FullyEncoded), QUrl::StrictMode);
+        add(QStringLiteral("videoSubs"), subsUrl);
+    url.setQuery(query.join(QLatin1Char('&')), QUrl::StrictMode);
     return url;
 }
 

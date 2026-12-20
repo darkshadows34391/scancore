@@ -67,6 +67,9 @@ private slots:
         QCOMPARE(query.queryItemValue(QStringLiteral("t")), QStringLiteral("v"));
         QCOMPARE(query.queryItemValue(QStringLiteral("videoFormat")), QStringLiteral("hls"));
         QVERIFY(query.queryItemValue(QStringLiteral("u")).contains(QLatin1String("index.m3u8")));
+        const auto playOnRokuWire = url.toString(QUrl::FullyEncoded).section(QLatin1Char('?'), 1);
+        QVERIFY(playOnRokuWire.contains(QLatin1String("k=%28null%29")));
+        QVERIFY(playOnRokuWire.contains(QLatin1String("u=http%3A%2F%2F")));
     }
 
     void trimsHlsPlaylistToStart() {
@@ -101,10 +104,16 @@ private slots:
         QCOMPARE(launch.path(), QStringLiteral("/launch/782875"));
         QVERIFY(!launch.path().contains(QLatin1String("/input/")));
         const QUrlQuery launchQuery(launch);
-        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("t")), QStringLiteral("v"));
-        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("videoFormat")), QStringLiteral("hls"));
-        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("videoName")), QStringLiteral("Episode 1"));
-        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("videoSubs")), QStringLiteral("http://192.168.1.9:9/subs.srt"));
+        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("t"), QUrl::FullyDecoded), QStringLiteral("v"));
+        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("videoFormat"), QUrl::FullyDecoded), QStringLiteral("hls"));
+        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("videoName"), QUrl::FullyDecoded), QStringLiteral("Episode 1"));
+        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("videoSubs"), QUrl::FullyDecoded), QStringLiteral("http://192.168.1.9:9/subs.srt"));
+        const auto launchWire = launch.toString(QUrl::FullyEncoded);
+        const auto launchQueryWire = launchWire.section(QLatin1Char('?'), 1);
+        QVERIFY(launchWire.contains(QLatin1String("u=http%3A%2F%2F")));
+        QVERIFY(!launchQueryWire.contains(QLatin1String("://")));
+        QVERIFY(!launchQueryWire.contains(QLatin1String("k=")));
+        QVERIFY(launchQueryWire.contains(QLatin1String("videoSubs=http%3A%2F%2F")));
 
         const auto input = roku::playOnRokuUrl(host, 8060, QStringLiteral("http://192.168.1.9:9/v.m3u8"), QStringLiteral("Episode 1"),
                                                QStringLiteral("hls"), false, roku::kMediaAssistantId);
@@ -174,8 +183,12 @@ private slots:
                                                QStringLiteral("http://192.168.1.9:9/v.m3u8?token=a&b=c"), QStringLiteral("Ep"),
                                                QStringLiteral("hls"), true, roku::kMediaAssistantId);
         QCOMPARE(media.path(), QStringLiteral("/launch/782875"));
-        QVERIFY(media.toString(QUrl::FullyEncoded).contains(QLatin1String("u=http")));
-        QVERIFY(!media.query().contains(QLatin1String("token=a&b=c")));
+        const auto mediaWire = media.toString(QUrl::FullyEncoded);
+        const auto mediaQueryWire = mediaWire.section(QLatin1Char('?'), 1);
+        QVERIFY(mediaWire.contains(QLatin1String("u=http%3A%2F%2F")));
+        QVERIFY(!mediaQueryWire.contains(QLatin1String("://")));
+        QVERIFY(!mediaQueryWire.contains(QLatin1String("k=")));
+        QVERIFY(mediaQueryWire.contains(QLatin1String("token%3Da%26b%3Dc")));
     }
 };
 
