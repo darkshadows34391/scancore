@@ -93,6 +93,41 @@ private slots:
         QCOMPARE(input.path(), QStringLiteral("/input/15985"));
     }
 
+    void mediaAssistantUsesLaunchAndBareInput() {
+        const QHostAddress host(QStringLiteral("192.168.1.20"));
+        const auto launch = roku::playOnRokuUrl(host, 8060, QStringLiteral("http://192.168.1.9:9/v.m3u8"), QStringLiteral("Episode 1"),
+                                                QStringLiteral("hls"), true, roku::kMediaAssistantId,
+                                                QStringLiteral("http://192.168.1.9:9/subs.srt"));
+        QCOMPARE(launch.path(), QStringLiteral("/launch/782875"));
+        QVERIFY(!launch.path().contains(QLatin1String("/input/")));
+        const QUrlQuery launchQuery(launch);
+        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("t")), QStringLiteral("v"));
+        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("videoFormat")), QStringLiteral("hls"));
+        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("videoName")), QStringLiteral("Episode 1"));
+        QCOMPARE(launchQuery.queryItemValue(QStringLiteral("videoSubs")), QStringLiteral("http://192.168.1.9:9/subs.srt"));
+
+        const auto input = roku::playOnRokuUrl(host, 8060, QStringLiteral("http://192.168.1.9:9/v.m3u8"), QStringLiteral("Episode 1"),
+                                               QStringLiteral("hls"), false, roku::kMediaAssistantId);
+        QCOMPARE(input.path(), QStringLiteral("/input"));
+        QVERIFY(input.path() != QLatin1String("/input/782875"));
+        QVERIFY(!input.toString().contains(QLatin1String("/input/782875")));
+
+        const auto named = roku::playOnRokuUrl(host, 8060, QStringLiteral("http://192.168.1.9:9/v.mp4"), QStringLiteral("Ep"),
+                                               QStringLiteral("mp4"), false, QStringLiteral("999001"));
+        QCOMPARE(named.path(), QStringLiteral("/input"));
+
+        const auto legacy = roku::playOnRokuUrl(host, 8060, QStringLiteral("http://192.168.1.9:9/v.mp4"), QStringLiteral("Ep"),
+                                                QStringLiteral("mp4"), false, roku::kPlayOnRokuId);
+        QCOMPARE(legacy.path(), QStringLiteral("/input/15985"));
+
+        QCOMPARE(roku::parseActiveAppId(R"(<active-app><app id="782875">Media Assistant</app></active-app>)"),
+                 QStringLiteral("782875"));
+        QVERIFY(roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.srt")));
+        QVERIFY(roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.ttml")));
+        QVERIFY(roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.dfxp")));
+        QVERIFY(!roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.vtt")));
+    }
+
     void picksLanAddressNotCellularNames() {
         QVERIFY(roku::lanInterfaceName(QStringLiteral("wlan0")));
         QVERIFY(roku::lanInterfaceName(QStringLiteral("eth0")));

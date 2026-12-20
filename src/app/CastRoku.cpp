@@ -188,15 +188,37 @@ QString pickReceiver(const QList<AppInfo> &apps) {
 
 bool ecpSuccess(int status) { return status == 200 || status == 204 || (status >= 200 && status < 300); }
 
+QString parseActiveAppId(const QByteArray &xml) {
+    QXmlStreamReader reader(xml);
+    while (!reader.atEnd()) {
+        reader.readNext();
+        if (reader.isStartElement() && reader.name() == QLatin1String("app"))
+            return reader.attributes().value(QLatin1String("id")).toString().trimmed();
+    }
+    return {};
+}
+
+bool subtitleUrlForRoku(const QString &url) {
+    const auto path = QUrl(url).path().toLower();
+    return path.endsWith(QLatin1String(".srt")) || path.endsWith(QLatin1String(".ttml")) || path.endsWith(QLatin1String(".dfxp"));
+}
+
 QUrl playOnRokuUrl(const QHostAddress &host, int port, const QString &mediaUrl, const QString &title, const QString &format, bool launch,
-                   const QString &appId) {
-    QUrl url = ecpUrl(host, port, (launch ? QStringLiteral("/launch/") : QStringLiteral("/input/")) + appId);
+                   const QString &appId, const QString &subsUrl) {
+    // /input/<id> is only valid for the built-in Play on Roku channel 15985.
+    // Third-party receivers such as Media Assistant take /input with no id.
+    const QString path = launch ? QStringLiteral("/launch/") + appId
+                         : appId == kPlayOnRokuId ? QStringLiteral("/input/") + appId
+                                                  : QStringLiteral("/input");
+    QUrl url = ecpUrl(host, port, path);
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("t"), QStringLiteral("v"));
     query.addQueryItem(QStringLiteral("u"), mediaUrl);
     query.addQueryItem(QStringLiteral("k"), QStringLiteral("(null)"));
     query.addQueryItem(QStringLiteral("videoName"), title.isEmpty() ? QStringLiteral("(null)") : title);
     query.addQueryItem(QStringLiteral("videoFormat"), format);
+    if (subtitleUrlForRoku(subsUrl))
+        query.addQueryItem(QStringLiteral("videoSubs"), subsUrl);
     // Fully encoded: Media Assistant rejects a deeplink whose media URL is not escaped.
     url.setQuery(query.toString(QUrl::FullyEncoded), QUrl::StrictMode);
     return url;

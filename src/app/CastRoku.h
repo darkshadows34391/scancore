@@ -42,7 +42,11 @@ QList<AppInfo> parseApps(const QByteArray &xml);
 // Prefer Play on Roku when it is still installed, else Media Assistant
 // by id 782875 or by a name containing "media assistant".
 QString pickReceiver(const QList<AppInfo> &apps);
+// /query/active-app id, or empty on the home screen.
+QString parseActiveAppId(const QByteArray &xml);
 bool ecpSuccess(int status);
+// Media Assistant videoSubs accepts .srt, .ttml and .dfxp.
+bool subtitleUrlForRoku(const QString &url);
 
 QString videoFormat(bool hls, const QUrl &url);
 // True for HLS even when the address has no .m3u8 (common for anime CDNs).
@@ -50,7 +54,7 @@ bool looksLikeHls(const QUrl &url, bool demuxerHint = false);
 // Play on Roku: /launch starts the channel; /input only talks to it if it
 // is already running. Newer Roku OS needs launch.
 QUrl playOnRokuUrl(const QHostAddress &host, int port, const QString &mediaUrl, const QString &title, const QString &format,
-                   bool launch = true, const QString &appId = kPlayOnRokuId);
+                   bool launch = true, const QString &appId = kPlayOnRokuId, const QString &subsUrl = {});
 QUrl ecpUrl(const QHostAddress &host, int port, const QString &pathAndQuery);
 // The IPv4 this device would use to reach `device`: a connected UDP socket,
 // then a Wi-Fi/LAN interface. Never loopback, cellular (rmnet) or VPN.
