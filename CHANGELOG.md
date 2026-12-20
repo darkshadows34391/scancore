@@ -2,6 +2,10 @@
 
 Downloads for the current version are listed on the [releases page](https://github.com/medium-gh/scancore/releases).
 
+## Unreleased
+
+- **Casting.** Roku TVs on the Wi-Fi, found as `roku:ecp` next to Chromecasts and DLNA TVs. The episode plays through Play on Roku; SCANCORE's cast proxy still adds Referer, cookies and HLS headers the TV cannot send. If discovery is blocked, enter the TV's IP. Play, pause, seek and stop stay in the player. On the Roku, set Control by mobile apps to Enabled.
+
 ## 3.6.2 — 2026-12-20
 
 Preview a page before jumping, keep your place when a video fails and merge reading data from another device.

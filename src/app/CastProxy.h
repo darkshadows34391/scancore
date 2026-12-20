@@ -29,7 +29,10 @@ public:
 
     // An address the device at `device` can fetch `url` (http(s) or a local
     // file) from, with `headers`; empty when no server could start.
-    QString share(const QUrl &url, const Headers &headers, const QHostAddress &device);
+    QString share(const QUrl &url, const Headers &headers, const QHostAddress &device, double startAt = 0);
+    // HLS media playlists served for the current cast start at this time
+    // (Roku cannot seek Play on Roku). 0 plays from the beginning.
+    void setStartAt(double startAt);
     // Ends every share (casting stopped).
     void clear();
 
@@ -47,6 +50,7 @@ private:
         // stream's new parts keep coming while old ones age out). Nothing
         // else, so the token is not a way to anywhere.
         QSet<QByteArray> allowed, older;
+        double startAt = 0;
         bool allows(const QUrl &url) const;
         void allow(const QUrl &url);
     };

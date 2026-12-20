@@ -1,0 +1,87 @@
+// Roku cast helpers: SSDP, ECP device-info / media-player XML, Play on Roku
+// URLs, and HLS playlist offsets (Play on Roku cannot seek).
+#include "app/CastRoku.h"
+#include "app/CastProxy.h"
+
+#include <QHostAddress>
+#include <QTest>
+#include <QUrlQuery>
+
+using namespace sc;
+
+class CastTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void parsesRokuSsdp() {
+        const auto hit = roku::parseSsdp("HTTP/1.1 200 OK\r\n"
+                                         "Cache-Control: max-age=3600\r\n"
+                                         "ST: roku:ecp\r\n"
+                                         "Location: http://192.168.1.20:8060/\r\n"
+                                         "USN: uuid:roku:ecp:P0A070000007\r\n\r\n");
+        QVERIFY(roku::isRokuHit(hit));
+        QCOMPARE(hit.location, QUrl(QStringLiteral("http://192.168.1.20:8060/")));
+        QCOMPARE(hit.st, QStringLiteral("roku:ecp"));
+        QVERIFY(!roku::isRokuHit(roku::parseSsdp("HTTP/1.1 200 OK\r\nST: upnp:rootdevice\r\n"
+                                                 "Location: http://192.168.1.5:1400/desc.xml\r\n\r\n")));
+    }
+
+    void parsesDeviceInfo() {
+        const auto info = roku::parseDeviceInfo(R"(<?xml version="1.0"?>
+            <device-info>
+              <serial-number>YG0002400133</serial-number>
+              <vendor-name>Roku</vendor-name>
+              <model-name>Roku TV</model-name>
+              <friendly-device-name>Living Room</friendly-device-name>
+              <user-device-name>Den Roku</user-device-name>
+            </device-info>)");
+        QCOMPARE(info.value("name").toString(), QStringLiteral("Den Roku"));
+        QCOMPARE(info.value("serial").toString(), QStringLiteral("YG0002400133"));
+        QVERIFY(roku::parseDeviceInfo("<root/>").isEmpty());
+    }
+
+    void parsesMediaPlayer() {
+        const auto player = roku::parseMediaPlayer(R"(
+            <player error="false" state="play">
+              <position>6916 ms</position>
+              <duration>887999 ms</duration>
+              <is_live>false</is_live>
+            </player>)");
+        QCOMPARE(player.value("state").toString(), QStringLiteral("play"));
+        QCOMPARE(player.value("error").toBool(), false);
+        QVERIFY(qAbs(player.value("position").toDouble() - 6.916) < 0.001);
+        QVERIFY(qAbs(player.value("duration").toDouble() - 887.999) < 0.001);
+        QVERIFY(roku::parseMediaPlayer("<html/>").isEmpty());
+    }
+
+    void buildsPlayOnRokuUrl() {
+        QCOMPARE(roku::videoFormat(true, QUrl(QStringLiteral("http://x/a.m3u8"))), QStringLiteral("hls"));
+        QCOMPARE(roku::videoFormat(false, QUrl(QStringLiteral("http://x/a.mp4"))), QStringLiteral("mp4"));
+        const auto url = roku::playOnRokuUrl(QHostAddress(QStringLiteral("192.168.1.20")), 8060,
+                                             QStringLiteral("http://192.168.1.9:8765/r/tok/index.m3u8"),
+                                             QStringLiteral("Episode 1"), QStringLiteral("hls"));
+        QCOMPARE(url.host(), QStringLiteral("192.168.1.20"));
+        QCOMPARE(url.port(), 8060);
+        QCOMPARE(url.path(), QStringLiteral("/input/15985"));
+        const QUrlQuery query(url);
+        QCOMPARE(query.queryItemValue(QStringLiteral("t")), QStringLiteral("v"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("videoFormat")), QStringLiteral("hls"));
+        QVERIFY(query.queryItemValue(QStringLiteral("u")).contains(QLatin1String("index.m3u8")));
+    }
+
+    void trimsHlsPlaylistToStart() {
+        const QByteArray media = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\nseg0.ts\n#EXTINF:4.0,\nseg1.ts\n"
+                                 "#EXTINF:4.0,\nseg2.ts\n#EXTINF:4.0,\nseg3.ts\n#EXT-X-ENDLIST\n";
+        const auto trimmed = roku::playlistFrom(media, 9);
+        QVERIFY(trimmed.contains("seg2.ts"));
+        QVERIFY(trimmed.contains("seg3.ts"));
+        QVERIFY(!trimmed.contains("seg0.ts"));
+        QVERIFY(!trimmed.contains("seg1.ts"));
+        QCOMPARE(roku::playlistFrom(media, 0), media);
+        const QByteArray master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmedia.m3u8\n";
+        QCOMPARE(roku::playlistFrom(master, 30), master);
+    }
+};
+
+QTEST_GUILESS_MAIN(CastTests)
+#include "tst_cast.moc"

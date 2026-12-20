@@ -693,6 +693,8 @@ Rectangle {
             watch.saveProgress(false)
         }
         function onStateChanged() {
+            if (watch.castDevice && Cast.state === "error" && Cast.error)
+                Router.toast(Cast.error, "error")
             if (!watch.casting || Cast.state !== "ended") return
             watch.position = watch.duration
             watch.saveProgress(true)
@@ -1177,7 +1179,7 @@ Rectangle {
         CastOverlay {
             anchors.fill: parent
             z: 3
-            visible: watch.casting
+            visible: watch.casting || (watch.castDevice !== "" && Cast.state === "error")
             title: watch.film ? (watch.series.title || "") : qsTr("Episode ") + (watch.episode.episode ?? watch.episode.number ?? "")
             hasNext: watch.hasNext
             onStopRequested: watch.stopCasting()

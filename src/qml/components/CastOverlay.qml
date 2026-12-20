@@ -96,6 +96,7 @@ Rectangle {
                 enabled: Cast.state === "playing" || Cast.state === "paused" || Cast.state === "buffering"
                 onClicked: Cast.state === "paused" ? Cast.resume() : Cast.pause()
             }
+            IconButton { iconName: "rotate-cw"; iconColor: "white"; diameter: 44; tip: qsTr("Forward 10 seconds"); onClicked: Cast.seek(Cast.position + 10) }
             IconButton { iconName: "skip-forward"; iconColor: "white"; diameter: 44; visible: root.hasNext; tip: qsTr("Next episode"); onClicked: root.nextRequested() }
         }
         ScButton {

@@ -207,6 +207,7 @@ qt_add_qml_module(scancore
         app/Live.cpp app/Live.h app/EventStream.h
         app/Party.cpp app/Party.h
         app/Cast.cpp app/Cast.h
+        app/CastRoku.cpp app/CastRoku.h
         app/CrashLog.cpp app/CrashLog.h
         app/CastProxy.cpp app/CastProxy.h
         app/Lock.cpp app/Lock.h
