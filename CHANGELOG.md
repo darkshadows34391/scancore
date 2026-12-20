@@ -2,9 +2,12 @@
 
 Downloads for the current version are listed on the [releases page](https://github.com/medium-gh/scancore/releases).
 
-## Unreleased
+## 3.6.3 — 2026-12-20
+
+Fork release for in-app updates from `darkshadows34391/scancore`.
 
 - **Casting.** Roku TVs on the Wi-Fi, found as `roku:ecp` next to Chromecasts and DLNA TVs. Current Roku OS dropped Play on Roku, so SCANCORE launches Media Assistant when that channel is installed. The cast proxy still adds Referer, cookies and HLS headers the TV cannot send. If discovery is blocked, enter the TV's IP. On the Roku, set Control by mobile apps to Permissive.
+- **Android.** PR and release APKs are signed with one sideload certificate, so a newer build installs over the previous one.
 
 ## 3.6.2 — 2026-12-20
 

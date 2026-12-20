@@ -1,0 +1,159 @@
+name: Fork release
+
+# Publishes the signed Android arm64 APK to this fork's GitHub Releases so
+# the in-app updater can install it. Merging to main publishes v<VERSION>
+# once; a tag that already exists is left alone.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (defaults to v plus the version in CMakeLists.txt)
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: android-arm64 release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - name: Version
+        id: version
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -nE '/^project\(/,/\)/ s/^[[:space:]]*VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt | head -1)
+          test -n "$VERSION"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="v$VERSION"
+          fi
+          case "$TAG" in
+            v*) ;;
+            *) echo "Tag must start with v"; exit 1 ;;
+          esac
+          if [ "${TAG#v}" != "$VERSION" ]; then
+            echo "Tag $TAG does not match CMake version $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || gh release view "$TAG" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "$TAG already exists; nothing to publish."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.version.outputs.skip != 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Tools
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          tools/ci/apt-install.sh ninja-build
+          for attempt in 1 2 3; do
+            if (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" "platforms;android-37.0" "build-tools;37.0.0" > /dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep "$((attempt * 15))"
+          done
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Qt (host)
+        if: steps.version.outputs.skip != 'true'
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: 6.12.1
+          cache: true
+
+      - name: Qt (Android)
+        if: steps.version.outputs.skip != 'true'
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: 6.12.1
+          host: all_os
+          target: android
+          arch: android_arm64_v8a
+          modules: qtwebview qtimageformats qtwebchannel qtpositioning
+          cache: true
+
+      - name: libmpv cache
+        if: steps.version.outputs.skip != 'true'
+        id: libmpv
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/libmpv/android-arm64
+          key: libmpv-android-arm64-${{ hashFiles('tools/libmpv/build.sh') }}
+
+      - name: libmpv
+        if: steps.version.outputs.skip != 'true' && steps.libmpv.outputs.cache-hit != 'true'
+        run: |
+          tools/ci/apt-install.sh nasm gperf python3-jinja2
+          pipx install meson
+          tools/libmpv/build.sh android-arm64
+
+      - name: Signing key
+        if: steps.version.outputs.skip != 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: tools/ci/android-keystore.sh
+
+      - name: Signed APK
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          HOST_QT=$(dirname "$QT_ROOT_DIR")/gcc_64
+          sh "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH="$HOST_QT" -DANDROID_SDK_ROOT="$ANDROID_HOME" -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+            -DQT_ANDROID_SIGN_APK=ON -DSCANCORE_BUILD_TESTS=OFF
+          cmake --build build --parallel
+          cmake --build build --target apk
+          mkdir -p dist
+          APK=$(find build/src/android-build/build/outputs/apk -name '*.apk' | head -1)
+          test -n "$APK"
+          cp "$APK" "dist/SCANCORE-${{ steps.version.outputs.version }}-android-arm64.apk"
+          tools/ci/android-sign-apk.sh "dist/SCANCORE-${{ steps.version.outputs.version }}-android-arm64.apk"
+
+      - name: Publish release
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          VERSION="${{ steps.version.outputs.version }}"
+          NOTES=$(awk -v ver="$VERSION" '
+            $0 ~ "^## " ver {keep=1; next}
+            keep && /^## / {exit}
+            keep {print}
+          ' CHANGELOG.md)
+          if [ -z "$NOTES" ]; then
+            NOTES="SCANCORE $VERSION for this fork. Install SCANCORE-$VERSION-android-arm64.apk."
+          fi
+          gh release create "$TAG" "dist/SCANCORE-$VERSION-android-arm64.apk" \
+            --title "SCANCORE $VERSION" \
+            --notes "$NOTES" \
+            --latest
