@@ -1,6 +1,11 @@
 #include "CastRoku.h"
 
+#include "core/StreamRelay.h"
+
+#include <QFileInfo>
+#include <QNetworkInterface>
 #include <QRegularExpression>
+#include <QUdpSocket>
 #include <QUrlQuery>
 #include <QXmlStreamReader>
 
@@ -109,14 +114,31 @@ QVariantMap parseMediaPlayer(const QByteArray &xml) {
 }
 
 QString videoFormat(bool hls, const QUrl &url) {
-    if (hls)
+    if (hls || looksLikeHls(url))
         return QStringLiteral("hls");
-    const auto suffix = url.path().section(QLatin1Char('.'), -1).toLower();
+    const auto suffix = QFileInfo(url.path()).suffix().toLower();
     if (suffix == QLatin1String("mkv"))
         return QStringLiteral("mkv");
     if (suffix == QLatin1String("mpd"))
         return QStringLiteral("dash");
     return QStringLiteral("mp4");
+}
+
+bool looksLikeHls(const QUrl &url, bool demuxerHint) {
+    if (demuxerHint)
+        return true;
+    const auto path = url.path().toLower();
+    if (path.endsWith(QLatin1String(".m3u8")) || path.endsWith(QLatin1String(".m3u")))
+        return true;
+    if (url.toString().contains(QLatin1String("m3u8"), Qt::CaseInsensitive))
+        return true;
+    const auto suffix = QFileInfo(url.path()).suffix().toLower();
+    if (suffix == QLatin1String("mpd") || suffix == QLatin1String("mp4") || suffix == QLatin1String("mkv") ||
+        suffix == QLatin1String("webm") || suffix == QLatin1String("m4v"))
+        return false;
+    // Anime CDNs often serve HLS from extension-less addresses; SCANCORE's
+    // relay already treats those as streams that need undoing.
+    return video::StreamRelay::wanted(url);
 }
 
 QUrl ecpUrl(const QHostAddress &host, int port, const QString &pathAndQuery) {
@@ -134,8 +156,35 @@ QUrl ecpUrl(const QHostAddress &host, int port, const QString &pathAndQuery) {
     return url;
 }
 
-QUrl playOnRokuUrl(const QHostAddress &host, int port, const QString &mediaUrl, const QString &title, const QString &format) {
-    QUrl url = ecpUrl(host, port, QStringLiteral("/input/") + kPlayOnRokuId);
+QStringList parseApps(const QByteArray &xml) {
+    QStringList ids;
+    if (!xml.contains("<apps") && !xml.contains("<app "))
+        return ids;
+    QXmlStreamReader reader(xml);
+    while (!reader.atEnd()) {
+        reader.readNext();
+        if (reader.isStartElement() && reader.name() == QLatin1String("app")) {
+            const auto id = reader.attributes().value(QLatin1String("id")).toString();
+            if (!id.isEmpty())
+                ids.append(id);
+        }
+    }
+    return ids;
+}
+
+QString pickReceiver(const QStringList &appIds) {
+    if (appIds.contains(kPlayOnRokuId))
+        return kPlayOnRokuId;
+    if (appIds.contains(kMediaAssistantId))
+        return kMediaAssistantId;
+    if (appIds.contains(QStringLiteral("dev")))
+        return QStringLiteral("dev");
+    return {};
+}
+
+QUrl playOnRokuUrl(const QHostAddress &host, int port, const QString &mediaUrl, const QString &title, const QString &format, bool launch,
+                   const QString &appId) {
+    QUrl url = ecpUrl(host, port, (launch ? QStringLiteral("/launch/") : QStringLiteral("/input/")) + appId);
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("t"), QStringLiteral("v"));
     query.addQueryItem(QStringLiteral("u"), mediaUrl);
@@ -216,8 +265,55 @@ QByteArray playlistFrom(const QByteArray &playlist, double startAt) {
     return out.join(QLatin1Char('\n')).toUtf8() + '\n';
 }
 
+bool lanInterfaceName(const QString &name) {
+    const auto n = name.toLower();
+    if (n.startsWith(QLatin1String("rmnet")) || n.startsWith(QLatin1String("ccmni")) || n.startsWith(QLatin1String("tun")) ||
+        n.startsWith(QLatin1String("tap")) || n.startsWith(QLatin1String("ppp")) || n.startsWith(QLatin1String("wwan")) ||
+        n.startsWith(QLatin1String("dummy")) || n.contains(QLatin1String("vpn")))
+        return false;
+    return true;
+}
+
+QHostAddress lanAddressFor(const QHostAddress &device) {
+    if (device.protocol() == QAbstractSocket::IPv4Protocol && !device.isLoopback()) {
+        QUdpSocket probe;
+        probe.connectToHost(device, 9);
+        if (probe.waitForConnected(300)) {
+            const auto local = probe.localAddress();
+            if (local.protocol() == QAbstractSocket::IPv4Protocol && !local.isLoopback() && !local.isLinkLocal())
+                return local;
+        }
+    }
+    QHostAddress chosen;
+    for (const auto &interface : QNetworkInterface::allInterfaces()) {
+        if (!(interface.flags() & QNetworkInterface::IsUp) || (interface.flags() & QNetworkInterface::IsLoopBack))
+            continue;
+        if (!lanInterfaceName(interface.name()) && !lanInterfaceName(interface.humanReadableName()))
+            continue;
+        for (const auto &entry : interface.addressEntries()) {
+            if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol || entry.ip().isLoopback() || entry.ip().isLinkLocal())
+                continue;
+            if (!device.isNull() && device.isInSubnet(entry.ip(), entry.prefixLength()))
+                return entry.ip();
+            if (chosen.isNull())
+                chosen = entry.ip();
+        }
+    }
+    return chosen;
+}
+
 QString limitedControlMessage() {
-    return QStringLiteral("On the Roku, set Settings → System → Advanced system settings → Control by mobile apps to Enabled, then try again.");
+    return QStringLiteral("On the Roku, set Settings → System → Advanced system settings → Control by mobile apps to Permissive (or Enabled), then try again.");
+}
+
+QString playFailedMessage(int status) {
+    if (status == 403)
+        return limitedControlMessage();
+    if (status == 404)
+        return QStringLiteral("This Roku has no Play on Roku (HTTP 404). Install Media Assistant from the Roku Channel Store, then cast again.");
+    if (status > 0)
+        return QStringLiteral("The Roku refused playback (HTTP %1).").arg(status);
+    return QStringLiteral("The Roku did not start playback.");
 }
 
 } // namespace sc::roku

@@ -128,7 +128,7 @@ Dialog {
         }
         Text {
             width: parent.width
-            text: qsTr("On a Roku, turn on Settings → System → Advanced system settings → Control by mobile apps so play, pause and stop work.")
+            text: qsTr("On a Roku, set Control by mobile apps to Permissive. Current Roku OS needs the free Media Assistant channel to play a cast video.")
             color: Theme.textFaint
             font.family: Theme.fontSans
             font.pixelSize: Theme.textXs

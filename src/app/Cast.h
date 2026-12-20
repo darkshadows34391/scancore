@@ -99,6 +99,7 @@ signals:
 private:
     explicit Cast(QObject *parent = nullptr);
     void readSsdp();
+    void sendSsdpSearches();
     void readMdns();
     void describe(const QUrl &location);
     void describeRoku(const QUrl &location, bool manual = false);
@@ -110,6 +111,7 @@ private:
     QUdpSocket *m_ssdp = nullptr;
     QUdpSocket *m_mdns = nullptr;
     QTimer m_searchEnds;
+    QTimer m_searchPulse;
     QList<Device> m_devices;
     QSet<QString> m_described;
     std::unique_ptr<CastSession> m_session;

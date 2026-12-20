@@ -16,6 +16,7 @@
 #include <QNetworkInterface>
 #include <QNetworkReply>
 #include <QSslSocket>
+#include <QStringList>
 #include <QTime>
 #include <QUdpSocket>
 #include <QUrlQuery>
@@ -31,7 +32,7 @@ namespace {
 
 const QHostAddress kSsdpGroup(QStringLiteral("239.255.255.250"));
 const QHostAddress kMdnsGroup(QStringLiteral("224.0.0.251"));
-constexpr int kSearchMs = 5000;
+constexpr int kSearchMs = 8000;
 const QString kDefaultReceiver = QStringLiteral("CC1AD845");
 
 // "H:MM:SS(.fff)" as seconds; -1 when it is not a time.
@@ -463,16 +464,24 @@ public:
         m_played = false;
         m_playing = false;
         Cast::instance()->sessionState(QStringLiteral("connecting"));
-        const bool hls = type.contains(QLatin1String("mpegurl")) || url.contains(QLatin1String(".m3u8"), Qt::CaseInsensitive);
-        const auto target = roku::playOnRokuUrl(m_device.host, m_device.port, url, title, roku::videoFormat(hls, QUrl(url)));
-        post(target, [this](bool ok, int status, const QByteArray &) {
-            if (!ok) {
-                const auto message = status == 403 ? roku::limitedControlMessage()
-                                                   : QStringLiteral("The Roku did not start Play on Roku.");
-                return Cast::instance()->sessionState(QStringLiteral("error"), message);
-            }
-            Cast::instance()->sessionState(QStringLiteral("buffering"));
-            m_poll.start();
+        const bool hls = type.contains(QLatin1String("mpegurl")) || roku::looksLikeHls(QUrl(url));
+        m_format = roku::videoFormat(hls, QUrl(url));
+        m_url = url;
+        m_title = title;
+        QNetworkRequest apps(roku::ecpUrl(m_device.host, m_device.port, QStringLiteral("/query/apps")));
+        apps.setTransferTimeout(5000);
+        auto *reply = m_network->get(apps);
+        connect(reply, &QNetworkReply::finished, this, [this, reply] {
+            reply->deleteLater();
+            const auto ids = reply->error() == QNetworkReply::NoError ? roku::parseApps(reply->readAll()) : QStringList{};
+            m_receivers.clear();
+            if (const auto picked = roku::pickReceiver(ids); !picked.isEmpty())
+                m_receivers.append(picked);
+            // query/apps can 403 in Limited mode; still try both receivers.
+            for (const auto &id : {roku::kPlayOnRokuId, roku::kMediaAssistantId, QStringLiteral("dev")})
+                if (!m_receivers.contains(id))
+                    m_receivers.append(id);
+            launchNext();
         });
     }
     void pause() override { key(QStringLiteral("Play")); }
@@ -501,6 +510,46 @@ public:
     }
 
 private:
+    void launchNext() {
+        if (m_receivers.isEmpty()) {
+            // Current Roku OS dropped Play on Roku. Open the Media Assistant
+            // store page on the TV so it can be installed.
+            post(roku::ecpUrl(m_device.host, m_device.port, QStringLiteral("/install/") + roku::kMediaAssistantId), {});
+            Cast::instance()->sessionState(
+                QStringLiteral("error"),
+                QStringLiteral("This Roku no longer includes Play on Roku. Install Media Assistant on the TV (the store page should be open), then cast again."));
+            return;
+        }
+        const auto appId = m_receivers.takeFirst();
+        const auto launch = roku::playOnRokuUrl(m_device.host, m_device.port, m_url, m_title, m_format, true, appId);
+        post(launch, [this, appId](bool ok, int status, const QByteArray &) {
+            if (ok) {
+                m_appId = appId;
+                Cast::instance()->sessionState(QStringLiteral("buffering"));
+                m_poll.start();
+                return;
+            }
+            if (status == 404 || status == 0) {
+                const auto input = roku::playOnRokuUrl(m_device.host, m_device.port, m_url, m_title, m_format, false, appId);
+                post(input, [this, appId, status](bool ok2, int status2, const QByteArray &) {
+                    if (ok2) {
+                        m_appId = appId;
+                        Cast::instance()->sessionState(QStringLiteral("buffering"));
+                        m_poll.start();
+                        return;
+                    }
+                    if (status2 == 404 || status == 404)
+                        return launchNext();
+                    Cast::instance()->sessionState(QStringLiteral("error"), roku::playFailedMessage(status2 ? status2 : status));
+                });
+                return;
+            }
+            if (status == 403)
+                return Cast::instance()->sessionState(QStringLiteral("error"), roku::limitedControlMessage());
+            launchNext();
+        });
+    }
+
     void key(const QString &name) {
         post(roku::ecpUrl(m_device.host, m_device.port, QStringLiteral("/keypress/") + name), [this](bool ok, int status, const QByteArray &) {
             if (!ok && status == 403 && !m_stopping)
@@ -511,13 +560,14 @@ private:
     void post(const QUrl &url, std::function<void(bool, int, const QByteArray &)> done) {
         QNetworkRequest request(url);
         request.setTransferTimeout(8000);
-        request.setHeader(QNetworkRequest::ContentTypeHeader, QByteArrayLiteral("application/x-www-form-urlencoded"));
+        request.setHeader(QNetworkRequest::ContentLengthHeader, 0);
         auto *reply = m_network->post(request, QByteArray());
         connect(reply, &QNetworkReply::finished, this, [reply, done] {
             reply->deleteLater();
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const bool ok = status >= 200 && status < 300;
             if (done)
-                done(reply->error() == QNetworkReply::NoError, status, reply->readAll());
+                done(ok, status, reply->readAll());
         });
     }
 
@@ -583,6 +633,9 @@ private:
     QString m_url;
     QString m_type;
     QString m_title;
+    QString m_format;
+    QString m_appId;
+    QStringList m_receivers;
     double m_startAt = 0;
     double m_position = 0;
     double m_duration = 0;
@@ -598,6 +651,7 @@ Cast::Cast(QObject *parent) : QObject(parent), m_network(new QNetworkAccessManag
     m_searchEnds.setSingleShot(true);
     m_searchEnds.setInterval(kSearchMs);
     connect(&m_searchEnds, &QTimer::timeout, this, [this] {
+        m_searchPulse.stop();
         platform::holdMulticast(false);
         if (m_ssdp)
             m_ssdp->deleteLater();
@@ -607,6 +661,8 @@ Cast::Cast(QObject *parent) : QObject(parent), m_network(new QNetworkAccessManag
         m_mdns = nullptr;
         emit devicesChanged();
     });
+    m_searchPulse.setInterval(1500);
+    connect(&m_searchPulse, &QTimer::timeout, this, &Cast::sendSsdpSearches);
 }
 
 Cast::~Cast() = default;
@@ -633,16 +689,19 @@ void Cast::search() {
     platform::holdMulticast(true);
     // DLNA renderers answer an SSDP search to the address it came from.
     m_ssdp = new QUdpSocket(this);
-    if (m_ssdp->bind(QHostAddress::AnyIPv4, 0)) {
+    // Ephemeral port: replies are unicast to the M-SEARCH source. Port 1900
+    // is often taken on Android, and binding it would steal those replies.
+    if (m_ssdp->bind(QHostAddress::AnyIPv4, 0, QUdpSocket::ShareAddress | QUdpSocket::ReuseAddressHint)) {
         connect(m_ssdp, &QUdpSocket::readyRead, this, &Cast::readSsdp);
-        const QByteArray dlna = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
-                                "ST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n";
-        const QByteArray roku = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
-                                "ST: roku:ecp\r\n\r\n";
-        for (int i = 0; i < 2; ++i) {
-            m_ssdp->writeDatagram(dlna, kSsdpGroup, 1900);
-            m_ssdp->writeDatagram(roku, kSsdpGroup, 1900);
+        for (const auto &interface : QNetworkInterface::allInterfaces()) {
+            if (!(interface.flags() & QNetworkInterface::IsUp) || (interface.flags() & QNetworkInterface::IsLoopBack))
+                continue;
+            if (!roku::lanInterfaceName(interface.name()))
+                continue;
+            m_ssdp->joinMulticastGroup(kSsdpGroup, interface);
         }
+        sendSsdpSearches();
+        m_searchPulse.start();
     }
     // Chromecasts over mDNS: on the mDNS port where it is free to share (so
     // multicast answers arrive too), asking for unicast answers as well.
@@ -661,6 +720,37 @@ void Cast::search() {
         m_mdns->writeDatagram(mdnsQuery(), kMdnsGroup, 5353);
     m_searchEnds.start();
     emit devicesChanged();
+}
+
+void Cast::sendSsdpSearches() {
+    if (!m_ssdp)
+        return;
+    const QByteArray dlna = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
+                            "ST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n";
+    const QByteArray roku = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
+                            "ST: roku:ecp\r\n\r\n";
+    const auto sendTo = [&](const QHostAddress &dest) {
+        m_ssdp->writeDatagram(dlna, dest, 1900);
+        m_ssdp->writeDatagram(roku, dest, 1900);
+    };
+    sendTo(kSsdpGroup);
+    // Android often sends multicast out the cellular route unless the
+    // Wi-Fi interface is selected; subnet broadcast still reaches the Roku
+    // when multicast is filtered.
+    for (const auto &interface : QNetworkInterface::allInterfaces()) {
+        if (!(interface.flags() & QNetworkInterface::IsUp) || (interface.flags() & QNetworkInterface::IsLoopBack))
+            continue;
+        if (!roku::lanInterfaceName(interface.name()))
+            continue;
+        m_ssdp->setMulticastInterface(interface);
+        sendTo(kSsdpGroup);
+        for (const auto &entry : interface.addressEntries()) {
+            if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol)
+                continue;
+            if (!entry.broadcast().isNull())
+                sendTo(entry.broadcast());
+        }
+    }
 }
 
 void Cast::readSsdp() {
@@ -924,7 +1014,9 @@ void Cast::play(const QString &deviceId, const QVariantMap &video, const QString
         }
     }
     // Only Roku needs a trimmed playlist: Chromecast and DLNA seek after play.
-    const auto url = m_proxy->share(from, forProxy, it->host, it->kind == QLatin1String("roku") ? startAt : 0);
+    const bool hls = roku::looksLikeHls(source, video.value(QStringLiteral("mpvArgs")).toMap().contains(QStringLiteral("demuxer")));
+    m_playHls = hls;
+    const auto url = m_proxy->share(from, forProxy, it->host, it->kind == QLatin1String("roku") ? startAt : 0, hls);
     m_error.clear();
     if (url.isEmpty()) {
         m_state = QStringLiteral("error");
@@ -932,9 +1024,6 @@ void Cast::play(const QString &deviceId, const QVariantMap &video, const QString
         emit stateChanged();
         return;
     }
-    const bool hls = source.path().endsWith(QLatin1String(".m3u8"), Qt::CaseInsensitive) ||
-                     video.value(QStringLiteral("mpvArgs")).toMap().contains(QStringLiteral("demuxer"));
-    m_playHls = hls;
     QVariantList subtitles;
     for (const auto &value : video.value(QStringLiteral("subtitles")).toList()) {
         const auto track = value.toMap();

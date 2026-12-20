@@ -62,7 +62,7 @@ private slots:
                                              QStringLiteral("Episode 1"), QStringLiteral("hls"));
         QCOMPARE(url.host(), QStringLiteral("192.168.1.20"));
         QCOMPARE(url.port(), 8060);
-        QCOMPARE(url.path(), QStringLiteral("/input/15985"));
+        QCOMPARE(url.path(), QStringLiteral("/launch/15985"));
         const QUrlQuery query(url);
         QCOMPARE(query.queryItemValue(QStringLiteral("t")), QStringLiteral("v"));
         QCOMPARE(query.queryItemValue(QStringLiteral("videoFormat")), QStringLiteral("hls"));
@@ -80,6 +80,57 @@ private slots:
         QCOMPARE(roku::playlistFrom(media, 0), media);
         const QByteArray master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmedia.m3u8\n";
         QCOMPARE(roku::playlistFrom(master, 30), master);
+    }
+
+    void detectsHlsWithoutExtension() {
+        QVERIFY(roku::looksLikeHls(QUrl(QStringLiteral("https://cdn.test/play/abc123"))));
+        QVERIFY(roku::looksLikeHls(QUrl(QStringLiteral("https://cdn.test/master.m3u8"))));
+        QVERIFY(!roku::looksLikeHls(QUrl(QStringLiteral("https://cdn.test/episode.mp4"))));
+        QCOMPARE(roku::videoFormat(false, QUrl(QStringLiteral("https://cdn.test/play/abc123"))), QStringLiteral("hls"));
+        const auto input = roku::playOnRokuUrl(QHostAddress(QStringLiteral("192.168.1.20")), 8060,
+                                               QStringLiteral("http://192.168.1.9:9/r/t/index.m3u8"), QStringLiteral("Ep"),
+                                               QStringLiteral("hls"), false);
+        QCOMPARE(input.path(), QStringLiteral("/input/15985"));
+    }
+
+    void picksLanAddressNotCellularNames() {
+        QVERIFY(roku::lanInterfaceName(QStringLiteral("wlan0")));
+        QVERIFY(roku::lanInterfaceName(QStringLiteral("eth0")));
+        QVERIFY(!roku::lanInterfaceName(QStringLiteral("rmnet_data0")));
+        QVERIFY(!roku::lanInterfaceName(QStringLiteral("tun0")));
+        const auto lan = roku::lanAddressFor(QHostAddress(QStringLiteral("1.1.1.1")));
+        QVERIFY(lan.isNull() || (lan.protocol() == QAbstractSocket::IPv4Protocol && !lan.isLoopback()));
+        QCOMPARE(CastProxy::reachableAddress(QHostAddress::LocalHost), QHostAddress(QHostAddress::LocalHost));
+    }
+
+    void describesPlayFailures() {
+        QVERIFY(roku::playFailedMessage(403).contains(QLatin1String("Permissive")));
+        QVERIFY(roku::playFailedMessage(404).contains(QLatin1String("Media Assistant")));
+        QVERIFY(roku::playFailedMessage(404).contains(QLatin1String("404")));
+        QVERIFY(roku::playFailedMessage(500).contains(QLatin1String("500")));
+    }
+
+    void sharesHlsWithPlaylistSuffix() {
+        CastProxy proxy;
+        const QUrl shared(proxy.share(QUrl(QStringLiteral("https://cdn.test/play/abc123")), {}, QHostAddress::LocalHost, 0, true));
+        QVERIFY(shared.isValid());
+        QVERIFY(shared.path().endsWith(QLatin1String(".m3u8")));
+        QVERIFY(!shared.host().isEmpty());
+        QVERIFY(shared.host() != QLatin1String("0.0.0.0"));
+    }
+
+    void picksPlayReceiverFromApps() {
+        const auto ids = roku::parseApps(R"(<apps>
+            <app id="12">Netflix</app>
+            <app id="782875" version="1.0">Media Assistant</app>
+        </apps>)");
+        QCOMPARE(roku::pickReceiver(ids), QStringLiteral("782875"));
+        QCOMPARE(roku::pickReceiver({QStringLiteral("15985"), QStringLiteral("782875")}), QStringLiteral("15985"));
+        QVERIFY(roku::pickReceiver({QStringLiteral("12")}).isEmpty());
+        const auto media = roku::playOnRokuUrl(QHostAddress(QStringLiteral("192.168.1.20")), 8060,
+                                               QStringLiteral("http://192.168.1.9:9/v.m3u8"), QStringLiteral("Ep"),
+                                               QStringLiteral("hls"), true, roku::kMediaAssistantId);
+        QCOMPARE(media.path(), QStringLiteral("/launch/782875"));
     }
 };
 

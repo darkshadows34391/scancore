@@ -2,6 +2,8 @@
 
 #include "CastRoku.h"
 
+#include <QUdpSocket>
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -141,23 +143,17 @@ bool CastProxy::ensureListening() {
     return m_server.isListening() || m_server.listen(QHostAddress::AnyIPv4, 0);
 }
 
-QString CastProxy::base(const QHostAddress &device) const {
-    QHostAddress chosen;
-    for (const auto &interface : QNetworkInterface::allInterfaces()) {
-        if (!(interface.flags() & QNetworkInterface::IsUp) || (interface.flags() & QNetworkInterface::IsLoopBack))
-            continue;
-        for (const auto &entry : interface.addressEntries()) {
-            if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol)
-                continue;
-            // The address on the device's own network, else any.
-            if (device.isInSubnet(entry.ip(), entry.prefixLength()))
-                return QStringLiteral("http://%1:%2").arg(entry.ip().toString()).arg(m_server.serverPort());
-            if (chosen.isNull())
-                chosen = entry.ip();
-        }
-    }
+QHostAddress CastProxy::reachableAddress(const QHostAddress &device) {
     if (device.isLoopback())
+        return QHostAddress::LocalHost;
+    auto chosen = roku::lanAddressFor(device);
+    if (chosen.isNull() && device.isLoopback())
         chosen = QHostAddress::LocalHost;
+    return chosen;
+}
+
+QString CastProxy::base(const QHostAddress &device) const {
+    const auto chosen = reachableAddress(device);
     return chosen.isNull() ? QString() : QStringLiteral("http://%1:%2").arg(chosen.toString()).arg(m_server.serverPort());
 }
 
@@ -167,12 +163,15 @@ QString CastProxy::wrap(const QString &token, const QUrl &target) const {
     auto name = QFileInfo(target.path()).fileName();
     if (name.isEmpty())
         name = QStringLiteral("media");
+    // Roku decides HLS vs MP4 from videoFormat and from the path suffix.
+    if (m_shares.value(token).playlist && !name.contains(QLatin1Char('.')))
+        name += QLatin1String(".m3u8");
     return QStringLiteral("%1/r/%2/%3/%4")
         .arg(m_host, token, QString::fromLatin1(target.toEncoded().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)),
              QString::fromLatin1(QUrl::toPercentEncoding(name)));
 }
 
-QString CastProxy::share(const QUrl &url, const Headers &headers, const QHostAddress &device, double startAt) {
+QString CastProxy::share(const QUrl &url, const Headers &headers, const QHostAddress &device, double startAt, bool playlist) {
     if (!ensureListening())
         return {};
     m_host = base(device);
@@ -190,6 +189,7 @@ QString CastProxy::share(const QUrl &url, const Headers &headers, const QHostAdd
         share.folder = file.absolutePath();
         share.file = file.fileName();
         share.startAt = startAt;
+        share.playlist = playlist || file.fileName().endsWith(QLatin1String(".m3u8"), Qt::CaseInsensitive);
         m_shares.insert(token, share);
         return QStringLiteral("%1/f/%2/%3").arg(m_host, token, QString::fromLatin1(QUrl::toPercentEncoding(file.fileName())));
     }
@@ -197,6 +197,8 @@ QString CastProxy::share(const QUrl &url, const Headers &headers, const QHostAdd
     share.headers = headers;
     share.allow(url);
     share.startAt = startAt;
+    share.playlist = playlist || url.path().contains(QLatin1String(".m3u8"), Qt::CaseInsensitive) ||
+                     url.toString().contains(QLatin1String("m3u8"), Qt::CaseInsensitive);
     m_shares.insert(token, share);
     return wrap(token, url);
 }
@@ -335,15 +337,19 @@ void CastProxy::relay(QTcpSocket *socket, const QString &token, const QUrl &targ
     if (!range.isEmpty())
         request.setRawHeader("Range", range);
     request.setTransferTimeout(60000);
-    auto *reply = head ? m_network->head(request) : m_network->get(request);
+    const auto path = target.path().toLower();
+    // Playlists are rewritten as a whole. A HEAD would come back empty, so
+    // fetch the body even when the TV only asked for headers (Roku does).
+    const bool playlist = path.endsWith(QLatin1String(".m3u8")) || path.endsWith(QLatin1String(".m3u")) ||
+                          m_shares.value(token).playlist;
+    auto *reply = (head && !playlist && !path.endsWith(QLatin1String(".srt"))) ? m_network->head(request) : m_network->get(request);
     // Goes with the connection.
     reply->setParent(socket);
     reply->setReadBufferSize(kHighWater);
     QPointer<QTcpSocket> client(socket);
-    const auto path = target.path().toLower();
     // Playlists are rewritten and SubRip turned into WebVTT, so they come
     // whole; everything else streams.
-    auto whole = std::make_shared<bool>(path.endsWith(QLatin1String(".m3u8")) || path.endsWith(QLatin1String(".srt")));
+    auto whole = std::make_shared<bool>(playlist || path.endsWith(QLatin1String(".srt")));
     auto started = std::make_shared<bool>(false);
     const auto start = [=, this] {
         if (*started || !client)

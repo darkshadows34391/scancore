@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QHostAddress>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -10,6 +11,8 @@ namespace sc::roku {
 
 constexpr int kEcpPort = 8060;
 inline const QString kPlayOnRokuId = QStringLiteral("15985");
+// Drop-in Play on Roku replacement. Current Roku OS removed channel 15985.
+inline const QString kMediaAssistantId = QStringLiteral("782875");
 
 // One SSDP reply: ST, LOCATION and USN, header names matched without case.
 struct SsdpHit {
@@ -28,9 +31,23 @@ QVariantMap parseDeviceInfo(const QByteArray &xml);
 // in seconds. Empty when the body is not a player document.
 QVariantMap parseMediaPlayer(const QByteArray &xml);
 
+// /query/apps ids. Empty when the body is not an apps document.
+QStringList parseApps(const QByteArray &xml);
+// Prefer Play on Roku when it is still installed, else Media Assistant.
+QString pickReceiver(const QStringList &appIds);
+
 QString videoFormat(bool hls, const QUrl &url);
-QUrl playOnRokuUrl(const QHostAddress &host, int port, const QString &mediaUrl, const QString &title, const QString &format);
+// True for HLS even when the address has no .m3u8 (common for anime CDNs).
+bool looksLikeHls(const QUrl &url, bool demuxerHint = false);
+// Play on Roku: /launch starts the channel; /input only talks to it if it
+// is already running. Newer Roku OS needs launch.
+QUrl playOnRokuUrl(const QHostAddress &host, int port, const QString &mediaUrl, const QString &title, const QString &format,
+                   bool launch = true, const QString &appId = kPlayOnRokuId);
 QUrl ecpUrl(const QHostAddress &host, int port, const QString &pathAndQuery);
+// The IPv4 this device would use to reach `device`: a connected UDP socket,
+// then a Wi-Fi/LAN interface. Never loopback, cellular (rmnet) or VPN.
+QHostAddress lanAddressFor(const QHostAddress &device);
+bool lanInterfaceName(const QString &name);
 
 // A VOD media playlist that starts at `startAt` seconds, so a Roku (which
 // cannot seek Play on Roku) begins near the phone's position. Master
@@ -38,5 +55,6 @@ QUrl ecpUrl(const QHostAddress &host, int port, const QString &pathAndQuery);
 QByteArray playlistFrom(const QByteArray &playlist, double startAt);
 
 QString limitedControlMessage();
+QString playFailedMessage(int status);
 
 } // namespace sc::roku

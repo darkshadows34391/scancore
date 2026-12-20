@@ -4,7 +4,7 @@ Downloads for the current version are listed on the [releases page](https://gith
 
 ## Unreleased
 
-- **Casting.** Roku TVs on the Wi-Fi, found as `roku:ecp` next to Chromecasts and DLNA TVs. The episode plays through Play on Roku; SCANCORE's cast proxy still adds Referer, cookies and HLS headers the TV cannot send. If discovery is blocked, enter the TV's IP. Play, pause, seek and stop stay in the player. On the Roku, set Control by mobile apps to Enabled.
+- **Casting.** Roku TVs on the Wi-Fi, found as `roku:ecp` next to Chromecasts and DLNA TVs. Current Roku OS dropped Play on Roku, so SCANCORE launches Media Assistant when that channel is installed. The cast proxy still adds Referer, cookies and HLS headers the TV cannot send. If discovery is blocked, enter the TV's IP. On the Roku, set Control by mobile apps to Permissive.
 
 ## 3.6.2 — 2026-12-20
 

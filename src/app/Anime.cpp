@@ -1542,12 +1542,21 @@ QList<Player> desktopPlayers() {
 } // namespace
 
 bool Anime::relayedExternally(const QVariantMap &video) const {
+#ifdef Q_OS_ANDROID
+    // Other apps fetch the remote URL themselves. SCANCORE's relay listens
+    // on 127.0.0.1 and stops when Android backgrounds the app.
+    Q_UNUSED(video)
+    return false;
+#else
     return video::StreamRelay::wanted(QUrl(video.value(QStringLiteral("url")).toString())) && qgetenv("SCANCORE_STREAM_RELAY") != "0";
+#endif
 }
 
 QVariantList Anime::externalPlayers() const {
     QVariantList out;
 #ifdef Q_OS_ANDROID
+    if (platform::androidPackageInstalled(QStringLiteral("com.instantbits.cast.webvideo")))
+        out.append(QVariantMap{{"id", "webvideo"}, {"name", tr("Web Video Caster")}});
     out.append(QVariantMap{{"id", "android"}, {"name", tr("Another app")}});
 #elif defined(Q_OS_WIN)
     out.append(QVariantMap{{"id", "preferred"}, {"name", tr("Preferred video player")}});
@@ -1594,8 +1603,10 @@ bool Anime::openExternally(const QString &id, const QVariantMap &video, const QS
         return out;
     };
 #ifdef Q_OS_ANDROID
-    Q_UNUSED(id)
-    // Other apps cannot read SCANCORE's own files.
+    // Other apps cannot read SCANCORE's own files. Pass the remote URL, not
+    // the localhost relay: Android suspends SCANCORE in the background.
+    if (QUrl(url).isLocalFile() || QUrl(url).host() == QLatin1String("127.0.0.1"))
+        url = video.value(QStringLiteral("url")).toString();
     if (QUrl(url).isLocalFile())
         return false;
     QStringList flat{QStringLiteral("User-Agent"), agent};
@@ -1606,7 +1617,8 @@ bool Anime::openExternally(const QString &id, const QVariantMap &video, const QS
     QStringList names;
     for (const auto &value : video.value(QStringLiteral("subtitles")).toList())
         names.append(value.toMap().value(QStringLiteral("lang")).toString());
-    return platform::openExternalPlayer(url, title, flat, int(startAt * 1000), tracks("subtitles"), names);
+    const QString package = id == QLatin1String("webvideo") ? QStringLiteral("com.instantbits.cast.webvideo") : QString();
+    return platform::openExternalPlayer(url, title, flat, int(startAt * 1000), tracks("subtitles"), names, package);
 #else
 #ifdef Q_OS_WIN
     if (id == QLatin1String("preferred")) {

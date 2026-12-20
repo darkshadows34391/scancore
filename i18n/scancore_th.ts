@@ -2010,7 +2010,7 @@
             <translation type="unfinished"></translation>
         </message>
         <message>
-            <source>On a Roku, turn on Settings → System → Advanced system settings → Control by mobile apps so play, pause and stop work.</source>
+            <source>On a Roku, set Control by mobile apps to Permissive. Current Roku OS needs the free Media Assistant channel to play a cast video.</source>
             <translation type="unfinished"></translation>
         </message>
     </context>
@@ -14468,6 +14468,10 @@
         <message>
             <source>Another app</source>
             <translation>แอปอื่น</translation>
+        </message>
+        <message>
+            <source>Web Video Caster</source>
+            <translation type="unfinished"></translation>
         </message>
     </context>
     <context>
