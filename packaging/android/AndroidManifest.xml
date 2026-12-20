@@ -47,6 +47,11 @@
             <category android:name="android.intent.category.DEFAULT" />
             <data android:mimeType="application/x-mpegURL" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.DEFAULT" />
+            <data android:mimeType="video/mp4" />
+        </intent>
         <package android:name="com.instantbits.cast.webvideo" />
         <intent>
             <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />

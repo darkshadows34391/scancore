@@ -1609,6 +1609,9 @@ bool Anime::openExternally(const QString &id, const QVariantMap &video, const QS
         url = video.value(QStringLiteral("url")).toString();
     if (QUrl(url).isLocalFile())
         return false;
+    // Other players need the stream address itself, not an episode page.
+    if (!url.startsWith(QLatin1String("http://")) && !url.startsWith(QLatin1String("https://")))
+        return false;
     QStringList flat{QStringLiteral("User-Agent"), agent};
     if (!referer.isEmpty())
         flat << QStringLiteral("Referer") << referer;

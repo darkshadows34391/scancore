@@ -1177,10 +1177,11 @@ Rectangle {
             }
         }
         CastOverlay {
+            parent: watch
             anchors.fill: parent
-            z: 3
+            z: 8
             visible: watch.casting || (watch.castDevice !== "" && Cast.state === "error")
-            title: watch.film ? (watch.series.title || "") : qsTr("Episode ") + (watch.episode.episode ?? watch.episode.number ?? "")
+            title: watch.film ? (watch.series.title || "") : watch.episodeLine
             hasNext: watch.hasNext
             onStopRequested: watch.stopCasting()
             onNextRequested: watch.load(watch.index + 1)

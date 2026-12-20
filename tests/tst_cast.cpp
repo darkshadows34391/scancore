@@ -120,17 +120,27 @@ private slots:
     }
 
     void picksPlayReceiverFromApps() {
-        const auto ids = roku::parseApps(R"(<apps>
+        const auto apps = roku::parseApps(R"(<apps>
             <app id="12">Netflix</app>
-            <app id="782875" version="1.0">Media Assistant</app>
+            <app version="1.0" type="appl" id="782875">Media Assistant</app>
         </apps>)");
-        QCOMPARE(roku::pickReceiver(ids), QStringLiteral("782875"));
-        QCOMPARE(roku::pickReceiver({QStringLiteral("15985"), QStringLiteral("782875")}), QStringLiteral("15985"));
-        QVERIFY(roku::pickReceiver({QStringLiteral("12")}).isEmpty());
+        QCOMPARE(roku::pickReceiver(apps), QStringLiteral("782875"));
+        const auto named = roku::parseApps(R"(<apps><app id="999001">Media Assistant Beta</app></apps>)");
+        QCOMPARE(roku::pickReceiver(named), QStringLiteral("999001"));
+        QCOMPARE(roku::pickReceiver({{QStringLiteral("15985"), QStringLiteral("Play on Roku")},
+                                     {QStringLiteral("782875"), QStringLiteral("Media Assistant")}}),
+                 QStringLiteral("15985"));
+        QVERIFY(roku::pickReceiver({{QStringLiteral("12"), QStringLiteral("Netflix")}}).isEmpty());
+        QVERIFY(roku::ecpSuccess(200));
+        QVERIFY(roku::ecpSuccess(204));
+        QVERIFY(!roku::ecpSuccess(404));
+        QVERIFY(!roku::ecpSuccess(403));
         const auto media = roku::playOnRokuUrl(QHostAddress(QStringLiteral("192.168.1.20")), 8060,
-                                               QStringLiteral("http://192.168.1.9:9/v.m3u8"), QStringLiteral("Ep"),
+                                               QStringLiteral("http://192.168.1.9:9/v.m3u8?token=a&b=c"), QStringLiteral("Ep"),
                                                QStringLiteral("hls"), true, roku::kMediaAssistantId);
         QCOMPARE(media.path(), QStringLiteral("/launch/782875"));
+        QVERIFY(media.toString(QUrl::FullyEncoded).contains(QLatin1String("u=http")));
+        QVERIFY(!media.query().contains(QLatin1String("token=a&b=c")));
     }
 };
 

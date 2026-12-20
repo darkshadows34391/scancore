@@ -473,14 +473,33 @@ public:
         auto *reply = m_network->get(apps);
         connect(reply, &QNetworkReply::finished, this, [this, reply] {
             reply->deleteLater();
-            const auto ids = reply->error() == QNetworkReply::NoError ? roku::parseApps(reply->readAll()) : QStringList{};
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const auto body = reply->readAll();
             m_receivers.clear();
-            if (const auto picked = roku::pickReceiver(ids); !picked.isEmpty())
-                m_receivers.append(picked);
-            // query/apps can 403 in Limited mode; still try both receivers.
-            for (const auto &id : {roku::kPlayOnRokuId, roku::kMediaAssistantId, QStringLiteral("dev")})
-                if (!m_receivers.contains(id))
+            m_knownInstalled.clear();
+            if (roku::ecpSuccess(status)) {
+                const auto list = roku::parseApps(body);
+                if (const auto picked = roku::pickReceiver(list); !picked.isEmpty()) {
+                    m_receivers.append(picked);
+                    m_knownInstalled.append(picked);
+                }
+            } else if (status != 403 && status != 0) {
+                Cast::instance()->sessionState(
+                    QStringLiteral("error"),
+                    QStringLiteral("The Roku refused /query/apps (HTTP %1). %2")
+                        .arg(status)
+                        .arg(QString::fromUtf8(body.left(180)).trimmed()));
+                return;
+            } else if (status == 0 && reply->error() != QNetworkReply::NoError) {
+                Cast::instance()->sessionState(QStringLiteral("error"),
+                                               QStringLiteral("Could not read the Roku's app list: %1").arg(reply->errorString()));
+                return;
+            }
+            // If the list was blocked (403) or empty, still try the known receivers.
+            if (m_receivers.isEmpty()) {
+                for (const auto &id : {roku::kPlayOnRokuId, roku::kMediaAssistantId, QStringLiteral("dev")})
                     m_receivers.append(id);
+            }
             launchNext();
         });
     }
@@ -510,43 +529,60 @@ public:
     }
 
 private:
+    void launchFailed(const QString &appId, const QString &endpoint, int status, const QByteArray &body) {
+        if (m_knownInstalled.contains(appId)) {
+            auto detail = QString::fromUtf8(body.left(180)).trimmed();
+            auto message = QStringLiteral("Media Assistant is installed, but %1 failed (HTTP %2).").arg(endpoint).arg(status);
+            if (appId != roku::kMediaAssistantId)
+                message = QStringLiteral("The Roku receiver %1 failed on %2 (HTTP %3).").arg(appId, endpoint).arg(status);
+            if (!detail.isEmpty())
+                message += QLatin1Char(' ') + detail;
+            Cast::instance()->sessionState(QStringLiteral("error"), message);
+            return;
+        }
+        launchNext();
+    }
+
     void launchNext() {
         if (m_receivers.isEmpty()) {
-            // Current Roku OS dropped Play on Roku. Open the Media Assistant
-            // store page on the TV so it can be installed.
+            if (!m_knownInstalled.isEmpty()) {
+                Cast::instance()->sessionState(QStringLiteral("error"),
+                                               QStringLiteral("The Roku did not start the installed receiver."));
+                return;
+            }
             post(roku::ecpUrl(m_device.host, m_device.port, QStringLiteral("/install/") + roku::kMediaAssistantId), {});
             Cast::instance()->sessionState(
                 QStringLiteral("error"),
-                QStringLiteral("This Roku no longer includes Play on Roku. Install Media Assistant on the TV (the store page should be open), then cast again."));
+                QStringLiteral("This Roku has no Play on Roku or Media Assistant. Install Media Assistant on the TV (the store page should be open), then cast again."));
             return;
         }
         const auto appId = m_receivers.takeFirst();
         const auto launch = roku::playOnRokuUrl(m_device.host, m_device.port, m_url, m_title, m_format, true, appId);
-        post(launch, [this, appId](bool ok, int status, const QByteArray &) {
-            if (ok) {
+        post(launch, [this, appId, launch](bool ok, int status, const QByteArray &body) {
+            if (ok || roku::ecpSuccess(status)) {
                 m_appId = appId;
                 Cast::instance()->sessionState(QStringLiteral("buffering"));
                 m_poll.start();
                 return;
             }
-            if (status == 404 || status == 0) {
-                const auto input = roku::playOnRokuUrl(m_device.host, m_device.port, m_url, m_title, m_format, false, appId);
-                post(input, [this, appId, status](bool ok2, int status2, const QByteArray &) {
-                    if (ok2) {
-                        m_appId = appId;
-                        Cast::instance()->sessionState(QStringLiteral("buffering"));
-                        m_poll.start();
-                        return;
-                    }
-                    if (status2 == 404 || status == 404)
-                        return launchNext();
-                    Cast::instance()->sessionState(QStringLiteral("error"), roku::playFailedMessage(status2 ? status2 : status));
-                });
-                return;
-            }
             if (status == 403)
                 return Cast::instance()->sessionState(QStringLiteral("error"), roku::limitedControlMessage());
-            launchNext();
+            const auto input = roku::playOnRokuUrl(m_device.host, m_device.port, m_url, m_title, m_format, false, appId);
+            post(input, [this, appId, launch, input, status, body](bool ok2, int status2, const QByteArray &body2) {
+                if (ok2 || roku::ecpSuccess(status2)) {
+                    m_appId = appId;
+                    Cast::instance()->sessionState(QStringLiteral("buffering"));
+                    m_poll.start();
+                    return;
+                }
+                if (status2 == 403)
+                    return Cast::instance()->sessionState(QStringLiteral("error"), roku::limitedControlMessage());
+                if (m_knownInstalled.contains(appId))
+                    return launchFailed(appId, input.path(), status2 ? status2 : status, body2.isEmpty() ? body : body2);
+                if (status == 404 || status2 == 404 || status == 0)
+                    return launchNext();
+                launchFailed(appId, launch.path(), status, body);
+            });
         });
     }
 
@@ -565,7 +601,7 @@ private:
         connect(reply, &QNetworkReply::finished, this, [reply, done] {
             reply->deleteLater();
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            const bool ok = status >= 200 && status < 300;
+            const bool ok = roku::ecpSuccess(status);
             if (done)
                 done(ok, status, reply->readAll());
         });
@@ -636,6 +672,7 @@ private:
     QString m_format;
     QString m_appId;
     QStringList m_receivers;
+    QStringList m_knownInstalled;
     double m_startAt = 0;
     double m_position = 0;
     double m_duration = 0;

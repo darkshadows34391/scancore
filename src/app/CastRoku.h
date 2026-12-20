@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QHostAddress>
+#include <QList>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -31,10 +32,17 @@ QVariantMap parseDeviceInfo(const QByteArray &xml);
 // in seconds. Empty when the body is not a player document.
 QVariantMap parseMediaPlayer(const QByteArray &xml);
 
-// /query/apps ids. Empty when the body is not an apps document.
-QStringList parseApps(const QByteArray &xml);
-// Prefer Play on Roku when it is still installed, else Media Assistant.
-QString pickReceiver(const QStringList &appIds);
+struct AppInfo {
+    QString id;
+    QString name;
+};
+
+// /query/apps. Empty when the body is not an apps document.
+QList<AppInfo> parseApps(const QByteArray &xml);
+// Prefer Play on Roku when it is still installed, else Media Assistant
+// by id 782875 or by a name containing "media assistant".
+QString pickReceiver(const QList<AppInfo> &apps);
+bool ecpSuccess(int status);
 
 QString videoFormat(bool hls, const QUrl &url);
 // True for HLS even when the address has no .m3u8 (common for anime CDNs).

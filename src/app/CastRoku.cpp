@@ -156,31 +156,37 @@ QUrl ecpUrl(const QHostAddress &host, int port, const QString &pathAndQuery) {
     return url;
 }
 
-QStringList parseApps(const QByteArray &xml) {
-    QStringList ids;
-    if (!xml.contains("<apps") && !xml.contains("<app "))
-        return ids;
+QList<AppInfo> parseApps(const QByteArray &xml) {
+    QList<AppInfo> apps;
     QXmlStreamReader reader(xml);
     while (!reader.atEnd()) {
         reader.readNext();
-        if (reader.isStartElement() && reader.name() == QLatin1String("app")) {
-            const auto id = reader.attributes().value(QLatin1String("id")).toString();
-            if (!id.isEmpty())
-                ids.append(id);
-        }
+        if (!reader.isStartElement() || reader.name() != QLatin1String("app"))
+            continue;
+        AppInfo app;
+        app.id = reader.attributes().value(QLatin1String("id")).toString().trimmed();
+        app.name = reader.readElementText(QXmlStreamReader::SkipChildElements).trimmed();
+        if (!app.id.isEmpty())
+            apps.append(app);
     }
-    return ids;
+    return apps;
 }
 
-QString pickReceiver(const QStringList &appIds) {
-    if (appIds.contains(kPlayOnRokuId))
-        return kPlayOnRokuId;
-    if (appIds.contains(kMediaAssistantId))
-        return kMediaAssistantId;
-    if (appIds.contains(QStringLiteral("dev")))
-        return QStringLiteral("dev");
+QString pickReceiver(const QList<AppInfo> &apps) {
+    for (const auto &app : apps)
+        if (app.id == kPlayOnRokuId)
+            return app.id;
+    for (const auto &app : apps)
+        if (app.id == kMediaAssistantId
+            || QString(app.name).remove(QLatin1Char(' ')).contains(QLatin1String("mediaassistant"), Qt::CaseInsensitive))
+            return app.id;
+    for (const auto &app : apps)
+        if (app.id == QLatin1String("dev"))
+            return app.id;
     return {};
 }
+
+bool ecpSuccess(int status) { return status == 200 || status == 204 || (status >= 200 && status < 300); }
 
 QUrl playOnRokuUrl(const QHostAddress &host, int port, const QString &mediaUrl, const QString &title, const QString &format, bool launch,
                    const QString &appId) {
@@ -191,7 +197,8 @@ QUrl playOnRokuUrl(const QHostAddress &host, int port, const QString &mediaUrl, 
     query.addQueryItem(QStringLiteral("k"), QStringLiteral("(null)"));
     query.addQueryItem(QStringLiteral("videoName"), title.isEmpty() ? QStringLiteral("(null)") : title);
     query.addQueryItem(QStringLiteral("videoFormat"), format);
-    url.setQuery(query);
+    // Fully encoded: Media Assistant rejects a deeplink whose media URL is not escaped.
+    url.setQuery(query.toString(QUrl::FullyEncoded), QUrl::StrictMode);
     return url;
 }
 
