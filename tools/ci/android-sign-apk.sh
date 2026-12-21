@@ -18,8 +18,8 @@ rm -f "$aligned"
 
 "$tools/apksigner" verify --verbose --print-certs "$apk"
 want=$(keytool -list -v -keystore "$SCANCORE_KEYSTORE" -alias "$SCANCORE_KEYSTORE_ALIAS" \
-  -storepass "$SCANCORE_KEYSTORE_STORE_PASS" | awk -F': ' '/SHA256:/{print $2; exit}')
-got=$("$tools/apksigner" verify --print-certs "$apk" | awk -F': ' '/SHA-256 digest:/{print $2; exit}')
+  -storepass "$SCANCORE_KEYSTORE_STORE_PASS" | awk '/SHA256:/{print $NF; exit}')
+got=$("$tools/apksigner" verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/{print $NF; exit}')
 # apksigner prints the digest without colons.
 want_flat=$(echo "$want" | tr -d ':' | tr 'A-F' 'a-f')
 got_flat=$(echo "$got" | tr -d ':' | tr 'A-F' 'a-f')
