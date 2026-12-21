@@ -64,10 +64,14 @@ Rectangle {
             }
             Text {
                 width: parent.width
-                visible: Cast.subtitlesSent
+                visible: Cast.subtitleStatus.length > 0
                 horizontalAlignment: Text.AlignHCenter
-                text: qsTr("Subtitles sent — press * on your Roku remote if Closed Captions are off")
-                color: "#a1a1aa"
+                text: Cast.subtitleStatus === "sent" ? qsTr("Subtitles sent to the TV")
+                    : Cast.subtitleStatus === "none" ? qsTr("No subtitles for this episode")
+                    : Cast.subtitleStatus === "off" ? qsTr("Subtitles are off")
+                    : Cast.subtitleStatus === "failed" ? qsTr("Could not send subtitles")
+                    : ""
+                color: Cast.subtitleStatus === "failed" ? Theme.danger : "#a1a1aa"
                 font.family: Theme.fontSans
                 font.pixelSize: Theme.textXs
                 wrapMode: Text.Wrap

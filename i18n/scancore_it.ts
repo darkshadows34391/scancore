@@ -1951,6 +1951,22 @@
             <translation>Episodio successivo</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>Sottotitoli inviati al televisore</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>Nessun sottotitolo per questo episodio</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>I sottotitoli sono disattivati</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>Impossibile inviare i sottotitoli</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>Interrompi trasmissione</translation>
         </message>

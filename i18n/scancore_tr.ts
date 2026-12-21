@@ -1951,6 +1951,22 @@
             <translation>Sonraki bölüm</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>Altyazılar TV'ye gönderildi</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>Bu bölüm için altyazı yok</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>Altyazılar kapalı</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>Altyazılar gönderilemedi</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>Yayını durdur</translation>
         </message>

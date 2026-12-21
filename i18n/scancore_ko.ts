@@ -1951,6 +1951,22 @@
             <translation>다음 에피소드</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>자막을 TV로 보냈습니다</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>이 에피소드에는 자막이 없습니다</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>자막이 꺼져 있습니다</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>자막을 보내지 못했습니다</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>전송 중지</translation>
         </message>

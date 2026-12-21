@@ -1951,6 +1951,22 @@
             <translation>Следующий эпизод</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>Субтитры отправлены на телевизор</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>Для этой серии нет субтитров</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>Субтитры выключены</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>Не удалось отправить субтитры</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>Остановить трансляцию</translation>
         </message>

@@ -43,12 +43,15 @@ QByteArray reason(int status) {
     }
 }
 
-void respond(QTcpSocket *socket, int status, const QByteArray &type = {}, const QByteArray &body = {}, const QByteArray &extra = {}) {
-    QByteArray head = "HTTP/1.1 " + QByteArray::number(status) + ' ' + reason(status) + "\r\n" + kCors + "Connection: close\r\n";
+void respond(QTcpSocket *socket, int status, const QByteArray &type = {}, const QByteArray &body = {}, const QByteArray &extra = {},
+             bool head = false) {
+    QByteArray out = "HTTP/1.1 " + QByteArray::number(status) + ' ' + reason(status) + "\r\n" + kCors + "Connection: close\r\n";
     if (!type.isEmpty())
-        head += "Content-Type: " + type + "\r\n";
-    head += "Content-Length: " + QByteArray::number(body.size()) + "\r\n" + extra + "\r\n";
-    socket->write(head + body);
+        out += "Content-Type: " + type + "\r\n";
+    // HEAD must report the GET length. Roku asks for headers first and
+    // treats Content-Length: 0 as an empty subtitle file.
+    out += "Content-Length: " + QByteArray::number(body.size()) + "\r\n" + extra + "\r\n";
+    socket->write(head ? out : out + body);
     socket->disconnectFromHost();
 }
 
@@ -66,6 +69,10 @@ QByteArray typeFor(const QString &path) {
         return "video/webm";
     if (suffix == QLatin1String("vtt"))
         return "text/vtt; charset=utf-8";
+    if (suffix == QLatin1String("srt"))
+        return "application/x-subrip; charset=utf-8";
+    if (suffix == QLatin1String("ttml") || suffix == QLatin1String("dfxp"))
+        return "application/ttml+xml; charset=utf-8";
     if (suffix == QLatin1String("aac"))
         return "audio/aac";
     if (suffix == QLatin1String("m4a"))
@@ -175,13 +182,18 @@ QString CastProxy::wrap(const QString &token, const QUrl &target) const {
              QString::fromLatin1(QUrl::toPercentEncoding(name)));
 }
 
-QString CastProxy::shareSubtitle(const QUrl &url, const Headers &headers, const QHostAddress &device) {
-    const auto shared = share(url, headers, device);
+QString CastProxy::shareSubtitle(const QUrl &url, const Headers &headers, const QHostAddress &device, double startAt) {
+    const auto shared = share(url, headers, device, startAt);
     if (shared.isEmpty())
         return {};
     const auto token = QUrl(shared).path().split(QLatin1Char('/'), Qt::SkipEmptyParts).value(1);
-    if (auto share = m_shares.find(token); share != m_shares.end())
-        share->asSrt = true;
+    auto found = m_shares.find(token);
+    if (found == m_shares.end())
+        return {};
+    found->asSrt = true;
+    found->startAt = startAt;
+    if (!found->folder.isEmpty())
+        return QStringLiteral("%1/f/%2/subs.srt").arg(m_host, token);
     return wrap(token, url);
 }
 
@@ -279,9 +291,29 @@ void CastProxy::serve(QTcpSocket *socket) {
         const bool playlist = share.file.endsWith(QLatin1String(".m3u8"), Qt::CaseInsensitive);
         const bool part = typeFor(relative) != "application/octet-stream" ||
                           QFileInfo(relative).suffix().compare(QLatin1String("key"), Qt::CaseInsensitive) == 0;
-        if (relative != share.file && (!playlist || !part))
+        const bool subtitleAlias = share.asSrt && relative == QLatin1String("subs.srt");
+        if (relative != share.file && !subtitleAlias && (!playlist || !part))
             return respond(socket, 403);
-        const auto path = share.folder + QLatin1Char('/') + relative;
+        const auto path = share.folder + QLatin1Char('/') + (subtitleAlias ? share.file : relative);
+        if (share.asSrt) {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly))
+                return respond(socket, 404);
+            auto body = file.readAll();
+            QByteArray type = "application/x-subrip; charset=utf-8";
+            const auto lower = body.left(200).toLower();
+            if (lower.contains("<tt") || path.endsWith(QLatin1String(".ttml"), Qt::CaseInsensitive) ||
+                path.endsWith(QLatin1String(".dfxp"), Qt::CaseInsensitive)) {
+                type = "application/ttml+xml; charset=utf-8";
+            } else {
+                body = subs::toSrt(body);
+                if (share.startAt > 0.5)
+                    body = subs::shiftSrt(body, share.startAt);
+                if (body.isEmpty())
+                    return respond(socket, 502);
+            }
+            return respond(socket, 200, type, body, {}, head);
+        }
         if (relative.endsWith(QLatin1String(".m3u8"), Qt::CaseInsensitive) && share.startAt > 0.5) {
             QFile playlist(path);
             if (!playlist.open(QIODevice::ReadOnly))
@@ -292,7 +324,7 @@ void CastProxy::serve(QTcpSocket *socket) {
                 return QStringLiteral("%1/f/%2/%3").arg(m_host, parts[1], QString::fromLatin1(QUrl::toPercentEncoding(name)));
             });
             body = roku::playlistFrom(body, share.startAt);
-            return respond(socket, 200, "application/vnd.apple.mpegurl", head ? QByteArray() : body);
+            return respond(socket, 200, "application/vnd.apple.mpegurl", body, {}, head);
         }
         return sendFile(socket, path, range, head);
     }
@@ -435,11 +467,20 @@ void CastProxy::relay(QTcpSocket *socket, const QString &token, const QUrl &targ
                     }
                     body = joined;
                 }
-                if (subs::needsSrt(path, body) || !body.contains("-->"))
+                const auto sniff = body.left(240).toLower();
+                if (sniff.contains("<tt") || path.endsWith(QLatin1String(".ttml")) || path.endsWith(QLatin1String(".dfxp"))) {
+                    type = "application/ttml+xml; charset=utf-8";
+                } else {
+                    // Always rewrite as SubRip. A VTT file whose cues contain
+                    // commas used to skip conversion and reach the Roku as
+                    // WebVTT named .srt, which Media Assistant ignores.
                     body = subs::toSrt(body);
-                else if (!body.contains(',') && body.contains("-->"))
-                    body = subs::toSrt(body);
-                type = "application/x-subrip; charset=utf-8";
+                    if (m_shares.value(token).startAt > 0.5)
+                        body = subs::shiftSrt(body, m_shares.value(token).startAt);
+                    type = "application/x-subrip; charset=utf-8";
+                    if (body.isEmpty())
+                        return respond(client, 502);
+                }
             } else if (path.endsWith(QLatin1String(".srt"))) {
                 body = srtToVtt(body);
                 type = "text/vtt; charset=utf-8";
@@ -452,7 +493,7 @@ void CastProxy::relay(QTcpSocket *socket, const QString &token, const QUrl &targ
                 });
                 body = roku::playlistFrom(body, m_shares.value(token).startAt);
             }
-            return respond(client, status ? status : 502, type, head ? QByteArray() : body);
+            return respond(client, status ? status : 502, type, body, {}, head);
         }
         start();
         // What is left goes out as the socket drains.

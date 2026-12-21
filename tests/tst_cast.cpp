@@ -3,9 +3,20 @@
 #include "app/CastRoku.h"
 #include "app/CastProxy.h"
 
+#include <QEventLoop>
+#include <QHash>
 #include <QHostAddress>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
+#include <QTimer>
 #include <QUrlQuery>
+#include <memory>
+#include <tuple>
 
 using namespace sc;
 
@@ -134,7 +145,8 @@ private slots:
         QVERIFY(roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.srt")));
         QVERIFY(roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.ttml")));
         QVERIFY(roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.dfxp")));
-        QVERIFY(roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.vtt")));
+        QVERIFY(!roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.vtt")));
+        QVERIFY(!roku::subtitleUrlForRoku(QStringLiteral("http://192.168.1.9:9/en.ass")));
     }
 
     void picksLanAddressNotCellularNames() {
@@ -189,6 +201,70 @@ private slots:
         QVERIFY(!mediaQueryWire.contains(QLatin1String("://")));
         QVERIFY(!mediaQueryWire.contains(QLatin1String("k=")));
         QVERIFY(mediaQueryWire.contains(QLatin1String("token%3Da%26b%3Dc")));
+    }
+
+    void servesConvertedSubtitlesOnTheLan() {
+        QTcpServer origin;
+        QVERIFY(origin.listen(QHostAddress::LocalHost, 0));
+        QByteArray lastHeaders;
+        QObject::connect(&origin, &QTcpServer::newConnection, &origin, [&] {
+            while (auto *socket = origin.nextPendingConnection()) {
+                auto input = std::make_shared<QByteArray>();
+                QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket, input, &lastHeaders] {
+                    *input += socket->readAll();
+                    if (!input->contains("\r\n\r\n"))
+                        return;
+                    lastHeaders = *input;
+                    const QByteArray body = "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello, Roku\n";
+                    socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/vtt\r\nContent-Length: " + QByteArray::number(body.size()) +
+                                  "\r\nConnection: close\r\n\r\n" + body);
+                    socket->disconnectFromHost();
+                });
+                QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            }
+        });
+
+        CastProxy proxy;
+        const QUrl source(QStringLiteral("http://127.0.0.1:%1/captions").arg(origin.serverPort()));
+        const QUrl shared(proxy.shareSubtitle(source, {{"Referer", "https://site.test/"}}, QHostAddress::LocalHost));
+        QVERIFY(shared.isValid());
+        QVERIFY(shared.path().endsWith(QLatin1String(".srt")));
+        QVERIFY(roku::subtitleUrlForRoku(shared.toString()));
+
+        QNetworkAccessManager client;
+        const auto fetch = [&](const QByteArray &method) {
+            QNetworkRequest request(shared);
+            auto *reply = method == "HEAD" ? client.head(request) : client.get(request);
+            QSignalSpy done(reply, &QNetworkReply::finished);
+            if (!done.wait(8000))
+                return std::tuple<int, QByteArray, QByteArray, int>{0, {}, {}, 0};
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const auto type = reply->header(QNetworkRequest::ContentTypeHeader).toByteArray();
+            const auto length = reply->header(QNetworkRequest::ContentLengthHeader).toInt();
+            const auto body = reply->readAll();
+            reply->deleteLater();
+            return std::tuple<int, QByteArray, QByteArray, int>{status, type, body, length};
+        };
+
+        const auto got = fetch("GET");
+        QCOMPARE(std::get<0>(got), 200);
+        QVERIFY(std::get<1>(got).contains("subrip") || std::get<1>(got).contains("text/plain"));
+        QVERIFY(std::get<2>(got).contains("Hello, Roku"));
+        QVERIFY(std::get<2>(got).contains("00:00:01,000 --> 00:00:03,000"));
+        QVERIFY(!std::get<2>(got).contains("WEBVTT"));
+        QVERIFY(lastHeaders.toLower().contains("referer: https://site.test/"));
+
+        const auto head = fetch("HEAD");
+        QCOMPARE(std::get<0>(head), 200);
+        QVERIFY(std::get<3>(head) > 0);
+        QCOMPARE(std::get<3>(head), std::get<2>(got).size());
+
+        const auto launch = roku::playOnRokuUrl(QHostAddress(QStringLiteral("192.168.1.20")), 8060, QStringLiteral("http://192.168.1.9:9/v.m3u8"),
+                                                QStringLiteral("Episode 1"), QStringLiteral("hls"), true, roku::kMediaAssistantId,
+                                                shared.toString());
+        const QUrlQuery query(launch);
+        QCOMPARE(query.queryItemValue(QStringLiteral("videoSubs"), QUrl::FullyDecoded), shared.toString());
+        QVERIFY(launch.toString(QUrl::FullyEncoded).contains(QLatin1String("videoSubs=http%3A%2F%2F")));
     }
 };
 

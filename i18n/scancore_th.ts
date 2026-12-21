@@ -1951,6 +1951,22 @@
             <translation>ตอนถัดไป</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>ส่งคำบรรยายไปยังทีวีแล้ว</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>ตอนนี้ไม่มีคำบรรยาย</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>ปิดคำบรรยายอยู่</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>ส่งคำบรรยายไม่ได้</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>หยุดแคสต์</translation>
         </message>
