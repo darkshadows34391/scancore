@@ -1954,6 +1954,10 @@
             <source>Stop casting</source>
             <translation>전송 중지</translation>
         </message>
+        <message>
+            <source>Forward 10 seconds</source>
+            <translation type="unfinished"></translation>
+        </message>
     </context>
     <context>
         <name>CastPicker</name>
@@ -1984,6 +1988,30 @@
         <message>
             <source>Close</source>
             <translation>닫기</translation>
+        </message>
+        <message>
+            <source>Roku TV</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Nothing found on this Wi-Fi. Roku TVs need to be on the same network; you can also enter the TV's IP below.</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>TV IP address</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>e.g. 192.168.1.20</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>Add</source>
+            <translation type="unfinished"></translation>
+        </message>
+        <message>
+            <source>On a Roku, set Control by mobile apps to Permissive. Current Roku OS needs the free Media Assistant channel to play a cast video.</source>
+            <translation type="unfinished"></translation>
         </message>
     </context>
     <context>
@@ -10556,6 +10584,10 @@
         <message>
             <source>Another app</source>
             <translation>다른 앱</translation>
+        </message>
+        <message>
+            <source>Web Video Caster</source>
+            <translation type="unfinished"></translation>
         </message>
     </context>
     <context>

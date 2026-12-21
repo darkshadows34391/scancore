@@ -247,7 +247,7 @@ Item {
         for (const p of (page.found && page.found.providers) || []) map[p.source] = p
         return map
     }
-    readonly property var sources: { App.dependOn(Extensions.revision); return Comics.sources().filter(s => s.enabled && (!s.nsfw || page.mature)) }
+    readonly property var sources: { App.dependOn(Extensions.revision); App.dependOn(App.settings.englishOnlySources); App.dependOn(App.settings.hiddenSources); return Comics.sources().filter(s => s.enabled && (!s.nsfw || page.mature) && (!App.sourceListed || App.sourceListed(s.key, s.language || ""))) }
     // Each site has filters and lists of its own: a new choice starts fresh.
     function freshSite() {
         page.siteFilterDefaults = []

@@ -80,6 +80,8 @@ public:
     Q_INVOKABLE QVariantList otherLanguages() const;
     // {series: {...}, chapters: [...], offline: bool, error?: string}
     Q_INVOKABLE sc::Task *series(const QString &url, const QVariantMap &summary = {});
+    // Chapters from enabled English sources, merged by chapter number.
+    Q_INVOKABLE sc::Task *unifiedChapters(const QVariantMap &series);
     // {panels: [{url, width, height}], referer, offline}
     Q_INVOKABLE sc::Task *panels(const QString &chapterUrl, const QString &seriesId = QString(),
                                  const QString &unitKey = QString(), const QString &chapterName = QString());

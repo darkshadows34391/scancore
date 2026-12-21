@@ -74,6 +74,12 @@ SettingsPane {
         }
         SettingRow {
             iconName: "languages"
+            title: qsTr("English only")
+            description: qsTr("Hide sources that are not English")
+            Toggle { checked: App.settings.englishOnlySources === true; onToggled: App.setSetting("englishOnlySources", checked) }
+        }
+        SettingRow {
+            iconName: "languages"
             title: qsTr("Languages for “All sources”")
             Select {
                 model: [{ value: "", label: qsTr("All languages") }].concat(Comics.languages())
@@ -164,6 +170,19 @@ SettingsPane {
             iconName: "refresh-cw"
             title: qsTr("Update extensions automatically")
             Toggle { checked: App.settings.autoUpdateExtensions !== false; onToggled: App.setSetting("autoUpdateExtensions", checked) }
+        }
+    }
+
+    SettingsGroup {
+        title: qsTr("Hidden sources")
+        visible: (App.settings.hiddenSources || []).length > 0
+        Repeater {
+            model: App.settings.hiddenSources || []
+            SettingRow {
+                required property string modelData
+                title: modelData
+                ScButton { text: qsTr("Unhide"); onClicked: App.setSourceHidden(modelData, false) }
+            }
         }
     }
 

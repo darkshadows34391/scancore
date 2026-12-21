@@ -2,8 +2,10 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Scancore
 
-// The TVs and Chromecasts on this network, to cast an episode to. Looks for
-// them while open; picking one emits picked(device).
+// The TVs, Chromecasts and Rokus on this network, to cast an episode to.
+// Looks for them while open; picking one emits picked(device). Discovery
+// can be blocked on some Wi-Fi, so a Roku (or DLNA TV) can also be added
+// by IP address.
 Dialog {
     id: dialog
     signal picked(var device)
@@ -14,7 +16,10 @@ Dialog {
     modal: true
     focus: true
     padding: 20
-    onOpened: Cast.search()
+    onOpened: {
+        ipField.text = ""
+        Cast.search()
+    }
 
     Overlay.modal: Rectangle { color: Theme.overlay }
     background: SurfacePanel {
@@ -22,6 +27,12 @@ Dialog {
         fill: Theme.surface
         border.width: 1
         border.color: Theme.borderStrong
+    }
+
+    function kindLabel(kind) {
+        if (kind === "chromecast") return qsTr("Chromecast")
+        if (kind === "roku") return qsTr("Roku TV")
+        return qsTr("TV (DLNA)")
     }
 
     contentItem: Column {
@@ -63,7 +74,7 @@ Dialog {
                         anchors.verticalCenter: parent.verticalCenter
                         Text { text: row.modelData.name; color: Theme.text; font.family: Theme.fontSans; font.pixelSize: Theme.textMd; font.weight: Font.Medium }
                         Text {
-                            text: row.modelData.kind === "chromecast" ? qsTr("Chromecast") : qsTr("TV (DLNA)")
+                            text: dialog.kindLabel(row.modelData.kind)
                             color: Theme.textFaint
                             font.family: Theme.fontSans
                             font.pixelSize: Theme.textXs
@@ -76,10 +87,51 @@ Dialog {
             width: parent.width
             visible: Cast.devices.length === 0
             text: Cast.searching ? qsTr("Looking on this network…")
-                : qsTr("Nothing found on this Wi-Fi.")
+                : qsTr("Nothing found on this Wi-Fi. Roku TVs need to be on the same network; you can also enter the TV's IP below.")
             color: Theme.textMuted
             font.family: Theme.fontSans
             font.pixelSize: Theme.textSm
+            wrapMode: Text.Wrap
+        }
+        Text {
+            width: parent.width
+            text: qsTr("TV IP address")
+            color: Theme.textMuted
+            font.family: Theme.fontSans
+            font.pixelSize: Theme.textXs
+        }
+        Row {
+            width: parent.width
+            spacing: 8
+            InlineField {
+                id: ipField
+                width: parent.width - addIp.width - 8
+                placeholderText: qsTr("e.g. 192.168.1.20")
+                inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
+                onAccepted: if (text.trim().length) Cast.addByAddress(text.trim())
+            }
+            ScButton {
+                id: addIp
+                text: qsTr("Add")
+                enabled: ipField.text.trim().length > 0
+                onClicked: Cast.addByAddress(ipField.text.trim())
+            }
+        }
+        Text {
+            width: parent.width
+            visible: Cast.probeError.length > 0
+            text: Cast.probeError
+            color: Theme.danger
+            font.family: Theme.fontSans
+            font.pixelSize: Theme.textSm
+            wrapMode: Text.Wrap
+        }
+        Text {
+            width: parent.width
+            text: qsTr("On a Roku, set Control by mobile apps to Permissive. Current Roku OS needs the free Media Assistant channel to play a cast video.")
+            color: Theme.textFaint
+            font.family: Theme.fontSans
+            font.pixelSize: Theme.textXs
             wrapMode: Text.Wrap
         }
         DialogActions {

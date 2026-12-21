@@ -73,6 +73,10 @@ public:
     // Sources the user pinned (setting pinnedSources: their keys) go first
     // in a list of sources, marked "pinned"; the rest keep their order.
     static void pinnedFirst(QVariantList &sources);
+    // English-only, hidden sources: browse and pickers skip these; Sources
+    // settings still lists hidden ones so they can be shown again.
+    Q_INVOKABLE bool sourceListed(const QString &key, const QString &language) const;
+    Q_INVOKABLE void setSourceHidden(const QString &key, bool hidden);
     // Incognito mode (setting "incognito"): no progress, history, activity,
     // tracker updates or Discord status.
     bool incognito() const { return m_settings.value(QStringLiteral("incognito")).toBool(); }

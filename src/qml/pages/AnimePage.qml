@@ -22,7 +22,7 @@ Item {
     readonly property var home: homeTask && homeTask.ok ? homeTask.result : null
     readonly property var spotlight: home ? (home.spotlight || home.trending).filter(m => m.banner).slice(0, 6) : []
     // Installed anime sources (extensions), each browsable by itself.
-    readonly property var sources: { App.dependOn(Extensions.revision); return Anime.sources().filter(s => s.enabled) }
+    readonly property var sources: { App.dependOn(Extensions.revision); App.dependOn(App.settings.englishOnlySources); App.dependOn(App.settings.hiddenSources); return Anime.sources().filter(s => s.enabled && (!App.sourceListed || App.sourceListed(s.key, s.language || ""))) }
     property int spot: 0
 
     // Edit page: arrange the sections (PageLayout).

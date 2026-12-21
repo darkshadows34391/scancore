@@ -667,7 +667,8 @@ Rectangle {
     }
     function castCurrent() {
         if (!castDevice || !currentUrl) return
-        Cast.play(castDevice, Object.assign({}, currentVideo, { url: currentUrl }),
+        Cast.play(castDevice, Object.assign({}, currentVideo, { url: currentUrl,
+                  subtitleChoice: (player.item && player.item.player && player.item.player.subtitleChoice) || App.settings.subtitleChoice || "" }),
                   [series.title, episodeLine].filter(Boolean).join(" · "), series.cover || media.cover || "",
                   position > 5 ? position : resumeAt)
     }
@@ -693,6 +694,8 @@ Rectangle {
             watch.saveProgress(false)
         }
         function onStateChanged() {
+            if (watch.castDevice && Cast.state === "error" && Cast.error)
+                Router.toast(Cast.error, "error")
             if (!watch.casting || Cast.state !== "ended") return
             watch.position = watch.duration
             watch.saveProgress(true)
@@ -1175,10 +1178,11 @@ Rectangle {
             }
         }
         CastOverlay {
+            parent: watch
             anchors.fill: parent
-            z: 3
-            visible: watch.casting
-            title: watch.film ? (watch.series.title || "") : qsTr("Episode ") + (watch.episode.episode ?? watch.episode.number ?? "")
+            z: 8
+            visible: watch.casting || (watch.castDevice !== "" && Cast.state === "error")
+            title: watch.film ? (watch.series.title || "") : watch.episodeLine
             hasNext: watch.hasNext
             onStopRequested: watch.stopCasting()
             onNextRequested: watch.load(watch.index + 1)

@@ -40,7 +40,17 @@ Item {
     readonly property var shown: { App.dependOn(page.libraryRevision); return Library.shown(Object.assign({}, series, { id: seriesId })) }
     // Until the site answers, the chapter list saved last time (if any).
     readonly property var storedChapters: Library.storedUnits(seriesId)
-    readonly property var chapters: task && task.ok ? task.result.chapters : storedChapters
+    property var unifiedTask: null
+    readonly property var chapters: unifiedTask && unifiedTask.ok && unifiedTask.result.length
+        ? unifiedTask.result
+        : (task && task.ok ? task.result.chapters : storedChapters)
+    function refreshUnified() {
+        if (media !== "comic" || App.settings.unifiedChapters !== true || !(series.title || summary.title)) {
+            unifiedTask = null
+            return
+        }
+        unifiedTask = Comics.unifiedChapters(series)
+    }
     // The library as of when this page was last in sight: while a reader or
     // the player sits on top, progress saves every few seconds and would
     // re-query and re-sort this page each time, out of sight.
@@ -64,7 +74,7 @@ Item {
     readonly property var related: relatedTask && relatedTask.ok ? relatedTask.result : []
     // Once the series is fetched (or could not be), which can bring its AniList id.
     readonly property bool fetched: !task || !task.loading
-    onFetchedChanged: if (fetched) loadRelated()
+    onFetchedChanged: if (fetched) { loadRelated(); refreshUnified() }
     // A slow source is not waited for long: the name is enough to go on.
     Timer { id: relatedWait; interval: 3000; onTriggered: page.loadRelated() }
     onLibraryRevisionChanged: loadTime()
@@ -438,7 +448,8 @@ Item {
         contentItem: Column {
             spacing: 4
             Repeater {
-                model: [{ key: "onlyUnread", label: qsTr("Unread only") },
+                model: [{ key: "unified", label: qsTr("Unified chapters") },
+                        { key: "onlyUnread", label: qsTr("Unread only") },
                         { key: "onlyDownloaded", label: qsTr("Downloaded only"), hidden: page.local || page.onlineOnly },
                         { key: "onlyBookmarked", label: qsTr("Bookmarked only") }]
                 Item {
@@ -456,8 +467,13 @@ Item {
                     Toggle {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        checked: page.chapterSettings[parent.modelData.key] === true
-                        onToggled: page.setChapterSetting(parent.modelData.key, checked ? true : null)
+                        checked: parent.modelData.key === "unified" ? App.settings.unifiedChapters === true : page.chapterSettings[parent.modelData.key] === true
+                        onToggled: {
+                            if (parent.modelData.key === "unified") {
+                                App.setSetting("unifiedChapters", checked)
+                                page.refreshUnified()
+                            } else page.setChapterSetting(parent.modelData.key, checked ? true : null)
+                        }
                     }
                 }
             }

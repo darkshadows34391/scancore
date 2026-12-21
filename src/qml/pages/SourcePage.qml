@@ -123,6 +123,16 @@ Item {
                 Row {
                     spacing: 4
                     IconButton {
+                        iconName: "pin"
+                        tip: page.info.pinned ? qsTr("Unpin") : qsTr("Pin")
+                        onClicked: Extensions.setPinned(page.sourceKey, page.info.pinned !== true)
+                    }
+                    IconButton {
+                        iconName: "eye-off"
+                        tip: qsTr("Hide source")
+                        onClicked: { App.setSourceHidden(page.sourceKey, true); Router.back() }
+                    }
+                    IconButton {
                         visible: page.info.extension === true
                         iconName: "sliders-horizontal"
                         tip: qsTr("Source settings")

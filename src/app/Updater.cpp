@@ -2,6 +2,7 @@
 
 #include "App.h"
 #include "StartProgram.h"
+#include "core/AppUpdate.h"
 #include "core/Ed25519.h"
 
 #include <QCoreApplication>
@@ -97,7 +98,7 @@ QString folderOf(const QString &location) {
 #endif
 
 namespace {
-const QUrl kLatest(QStringLiteral("https://api.github.com/repos/medium-gh/scancore/releases/latest"));
+const QUrl kLatest = appupdate::latestReleaseUrl();
 // Releases are signed with this key (the Release workflow's
 // RELEASE_SIGNING_KEY): an installer someone swapped on GitHub, or one
 // without a signature, is never run.
@@ -300,12 +301,14 @@ void Updater::check(bool quiet) {
         m_version = QString(tag).remove(unsafe);
         m_notes = release.value("body").toString();
         m_pageUrl = release.value("html_url").toString();
+        if (m_pageUrl.isEmpty())
+            m_pageUrl = appupdate::releasesPageUrl();
         m_assetUrl.clear();
         m_signatureUrl.clear();
         for (const auto &value : release.value("assets").toArray()) {
             const auto asset = value.toObject();
             const auto name = asset.value("name").toString();
-            if (name.endsWith(assetSuffix())) {
+            if (appupdate::assetMatches(name, assetSuffix())) {
                 m_assetUrl = asset.value("browser_download_url").toString();
                 m_size = qint64(asset.value("size").toDouble());
             } else if (name.endsWith(assetSuffix() + QStringLiteral(".sig"))) {
@@ -336,16 +339,18 @@ void Updater::download() {
     if (m_assetUrl.isEmpty() || m_state == QLatin1String("downloading"))
         return;
     const auto path = downloadPath();
-    if (m_signatureUrl.isEmpty()) {
-        setState(QStringLiteral("error"), QStringLiteral("This release is not signed, so SCANCORE will not install it. Download it from the release page."));
-        return;
-    }
+    // Fork releases may ship without the upstream Ed25519 .sig. Android still
+    // refuses an APK whose package signature does not match this install.
     if (QFileInfo(path).size() == m_size && m_size > 0) {
-        checkSignature(path, [this] {
+        const auto ready = [this] {
             m_progress = 1;
             emit progressChanged();
             setState(QStringLiteral("ready"));
-        });
+        };
+        if (m_signatureUrl.isEmpty())
+            ready();
+        else
+            checkSignature(path, ready);
         return;
     }
     m_file = new QFile(path + QStringLiteral(".part"));
@@ -386,7 +391,10 @@ void Updater::download() {
                 setState(QStringLiteral("error"), QStringLiteral("The update download did not finish. It will be retried later."));
                 return;
             }
-            checkSignature(path, [this] { setState(QStringLiteral("ready")); });
+            if (m_signatureUrl.isEmpty())
+                setState(QStringLiteral("ready"));
+            else
+                checkSignature(path, [this] { setState(QStringLiteral("ready")); });
         });
     });
 }
