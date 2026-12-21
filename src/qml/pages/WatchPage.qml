@@ -667,8 +667,13 @@ Rectangle {
     }
     function castCurrent() {
         if (!castDevice || !currentUrl) return
+        const mpv = player.item && player.item.player
+        const subTracks = mpv && mpv.tracks ? mpv.tracks.filter(t => t.type === "sub") : []
+        const selectedSub = subTracks.find(t => t.selected)
         Cast.play(castDevice, Object.assign({}, currentVideo, { url: currentUrl,
-                  subtitleChoice: (player.item && player.item.player && player.item.player.subtitleChoice) || App.settings.subtitleChoice || "" }),
+                  subtitleChoice: (mpv && mpv.subtitleChoice) || App.settings.subtitleChoice || "",
+                  subtitleUrl: selectedSub && selectedSub.file ? selectedSub.file : "",
+                  subtitleOff: !!(mpv && mpv.loaded && subTracks.length > 0 && !selectedSub) }),
                   [series.title, episodeLine].filter(Boolean).join(" · "), series.cover || media.cover || "",
                   position > 5 ? position : resumeAt)
     }
@@ -1384,11 +1389,24 @@ Rectangle {
             tip: qsTr("Close player (Esc)")
             onClicked: watch.exit()
         }
+        IconButton {
+            id: phoneCast
+            objectName: "phoneCastButton"
+            visible: watch.phone && watch.nativeStream && (watch.currentUrl.length > 0 || watch.casting)
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            iconName: "cast"
+            iconColor: watch.casting ? Theme.accent : "white"
+            active: watch.casting
+            tip: watch.casting ? qsTr("Stop casting") : qsTr("Cast to a TV")
+            onClicked: watch.casting ? watch.stopCasting() : castPicker.open()
+        }
         Column {
             anchors.left: backButton.right
             anchors.leftMargin: 10
-            anchors.right: watch.phone ? parent.right : barActions.left
-            anchors.rightMargin: watch.phone ? 16 : 12
+            anchors.right: watch.phone ? (phoneCast.visible ? phoneCast.left : parent.right) : barActions.left
+            anchors.rightMargin: watch.phone ? 8 : 12
             anchors.verticalCenter: parent.verticalCenter
             Text {
                 width: parent.width
@@ -1560,9 +1578,11 @@ Rectangle {
                     onClicked: watch.downloadEpisode()
                 }
                 IconButton {
+                    objectName: "desktopCastButton"
                     visible: watch.nativeStream && (watch.currentUrl.length > 0 || watch.casting)
                     iconName: "cast"
                     iconColor: watch.casting ? Theme.accent : "white"
+                    active: watch.casting
                     tip: watch.casting ? qsTr("Stop casting") : qsTr("Cast to a TV")
                     onClicked: watch.casting ? watch.stopCasting() : castPicker.open()
                 }
@@ -1916,6 +1936,16 @@ Rectangle {
                 iconColor: "white"
                 tip: qsTr("Exit full screen")
                 onClicked: watch.toggleFullScreen()
+            }
+            IconButton {
+                objectName: "landscapeCastButton"
+                visible: watch.nativeStream && (watch.currentUrl.length > 0 || watch.casting)
+                diameter: 44
+                iconName: "cast"
+                iconColor: watch.casting ? Theme.accent : "white"
+                active: watch.casting
+                tip: watch.casting ? qsTr("Stop casting") : qsTr("Cast to a TV")
+                onClicked: watch.casting ? watch.stopCasting() : castPicker.open()
             }
         }
     }

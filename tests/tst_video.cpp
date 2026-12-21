@@ -14,6 +14,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QProcess>
@@ -91,7 +93,17 @@ private:
 class Video : public QObject {
     Q_OBJECT
     QTemporaryDir m_dir;
+    QMutex m_hitsMutex;
     QHash<QString, int> m_hits;
+
+    int hits(const QString &path) {
+        QMutexLocker lock(&m_hitsMutex);
+        return m_hits.value(path);
+    }
+    void clearHits() {
+        QMutexLocker lock(&m_hitsMutex);
+        m_hits.clear();
+    }
 
     // A 1x1 PNG with padding after it, as anime CDNs wrap parts in.
     static QByteArray png() {
@@ -191,7 +203,12 @@ private slots:
             if (request.url.host() != QLatin1String("video.test"))
                 return std::nullopt;
             const auto path = request.url.path();
-            ++m_hits[path];
+            // HLS parts download on the fan-out pool, so this handler runs
+            // on several threads at once. QHash is not safe for that.
+            {
+                QMutexLocker lock(&m_hitsMutex);
+                ++m_hits[path];
+            }
             Response r;
             r.status = 200;
             r.finalUrl = request.url;
@@ -261,7 +278,7 @@ private slots:
         QVERIFY(video.contains(QStringLiteral("\nv-00001.ts\n")));
         QVERIFY(video.contains(QStringLiteral("\nv-00002.ts\n")));
         QCOMPARE(read(folder + QStringLiteral("/v-00002.ts")).mid(1), QStringLiteral("/cdn/high/seg2.jpg"));
-        QCOMPARE(m_hits.value(QStringLiteral("/cdn/uhd/index.m3u8")), 0);
+        QCOMPARE(hits(QStringLiteral("/cdn/uhd/index.m3u8")), 0);
         const auto audio = read(folder + QStringLiteral("/a.m3u8"));
         QVERIFY(audio.contains(QStringLiteral("#EXT-X-MAP:URI=\"a-init.1.mp4\"")));
         QVERIFY(!audio.contains(QStringLiteral("BYTERANGE")));
@@ -270,11 +287,11 @@ private slots:
         QVERIFY(read(folder + QStringLiteral("/a-00002.m4s")).endsWith(QStringLiteral("100-149")));
 
         // Again: what is there is kept, only the playlists are asked again.
-        m_hits.clear();
+        clearHits();
         video::save(QUrl(QStringLiteral("https://video.test/watch/master.m3u8")), {}, folder, [](qint64, qint64) {});
-        QCOMPARE(m_hits.value(QStringLiteral("/cdn/high/seg1.jpg")), 0);
-        QCOMPARE(m_hits.value(QStringLiteral("/keys/k1")), 0);
-        QCOMPARE(m_hits.value(QStringLiteral("/cdn/high/index.m3u8")), 1);
+        QCOMPARE(hits(QStringLiteral("/cdn/high/seg1.jpg")), 0);
+        QCOMPARE(hits(QStringLiteral("/keys/k1")), 0);
+        QCOMPARE(hits(QStringLiteral("/cdn/high/index.m3u8")), 1);
     }
 
     void savesWrappedPartsUnwrapped() {
@@ -291,7 +308,7 @@ private slots:
         ImageCache::init(m_dir.filePath(QStringLiteral("images")), 1024 * 1024 * 1024);
         const auto read = QStringLiteral("https://video.test/p/1.image?read");
         const auto unread = QStringLiteral("https://video.test/p/1.image?unread");
-        const int before = m_hits.value(QStringLiteral("/p/1.image"));
+        const int before = hits(QStringLiteral("/p/1.image"));
         ImageCache::fetch(read, {});
         ImageCache::fetch(unread, {});
         const auto old = QDateTime::currentDateTime().addDays(-3);
@@ -308,12 +325,12 @@ private slots:
         ImageCache::fetch(read, {});
         ImageCache::setBudget(ImageCache::sizeOnDisk() - 1);
         ImageCache::trim();
-        QCOMPARE(m_hits.value(QStringLiteral("/p/1.image")), before + 2);
+        QCOMPARE(hits(QStringLiteral("/p/1.image")), before + 2);
         // The one read is still there: no new download for it.
         ImageCache::fetch(read, {});
-        QCOMPARE(m_hits.value(QStringLiteral("/p/1.image")), before + 2);
+        QCOMPARE(hits(QStringLiteral("/p/1.image")), before + 2);
         ImageCache::fetch(unread, {});
-        QCOMPARE(m_hits.value(QStringLiteral("/p/1.image")), before + 3);
+        QCOMPARE(hits(QStringLiteral("/p/1.image")), before + 3);
     }
 
     void findsWhereMediaStarts() {

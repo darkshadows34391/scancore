@@ -1951,6 +1951,22 @@
             <translation>次のエピソード</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>字幕をテレビに送信しました</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>このエピソードには字幕がありません</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>字幕はオフです</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>字幕を送信できませんでした</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>キャストを停止</translation>
         </message>

@@ -1951,6 +1951,22 @@
             <translation>Tập tiếp theo</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>Đã gửi phụ đề tới TV</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>Tập này không có phụ đề</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>Phụ đề đang tắt</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>Không gửi được phụ đề</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>Dừng truyền</translation>
         </message>

@@ -1951,6 +1951,22 @@
             <translation>Episódio seguinte</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>Legendas enviadas para a TV</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>Não há legendas para este episódio</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>As legendas estão desligadas</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>Não foi possível enviar as legendas</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>Parar transmissão</translation>
         </message>

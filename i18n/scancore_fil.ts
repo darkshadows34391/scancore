@@ -1951,6 +1951,22 @@
             <translation>Susunod na episode</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>Naipadala ang mga subtitle sa TV</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>Walang subtitle para sa episode na ito</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>Naka-off ang mga subtitle</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>Hindi maipadala ang mga subtitle</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>Itigil ang pag-cast</translation>
         </message>

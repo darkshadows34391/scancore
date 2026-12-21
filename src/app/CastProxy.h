@@ -32,7 +32,7 @@ public:
     QString share(const QUrl &url, const Headers &headers, const QHostAddress &device, double startAt = 0, bool playlist = false);
     // A subtitle address the Roku can fetch. WebVTT, ASS and HLS subtitle
     // playlists are converted to SubRip and served as subs.srt.
-    QString shareSubtitle(const QUrl &url, const Headers &headers, const QHostAddress &device);
+    QString shareSubtitle(const QUrl &url, const Headers &headers, const QHostAddress &device, double startAt = 0);
     // Wi-Fi/LAN IPv4 the TV can reach; empty when none is usable.
     static QHostAddress reachableAddress(const QHostAddress &device);
     // HLS media playlists served for the current cast start at this time

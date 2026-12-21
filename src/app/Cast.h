@@ -43,6 +43,10 @@ class Cast : public QObject {
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(double duration READ duration NOTIFY positionChanged)
     Q_PROPERTY(bool subtitlesSent READ subtitlesSent NOTIFY stateChanged)
+    // none: no track to send; sent: the TV was given a subtitle URL;
+    // failed: a track was found but could not be shared; off: the viewer
+    // turned subtitles off. Empty while not casting.
+    Q_PROPERTY(QString subtitleStatus READ subtitleStatus NOTIFY stateChanged)
 
 public:
     static Cast *instance();
@@ -59,6 +63,7 @@ public:
     double position() const { return m_position; }
     double duration() const { return m_duration; }
     bool subtitlesSent() const { return m_subtitlesSent; }
+    QString subtitleStatus() const { return m_subtitleStatus; }
 
     // Looks for devices on the network for a few seconds (the list keeps
     // what it found before).
@@ -128,6 +133,7 @@ private:
     QString m_playCover;
     bool m_playHls = false;
     bool m_subtitlesSent = false;
+    QString m_subtitleStatus;
     QString m_probeError;
 };
 

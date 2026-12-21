@@ -2,6 +2,9 @@
 #include "core/SubtitleConvert.h"
 
 #include <QTest>
+#include <QUrl>
+#include <QVariantList>
+#include <QVariantMap>
 
 using namespace sc;
 
@@ -22,6 +25,32 @@ private slots:
         QVERIFY(fromAss.contains("Hi"));
         QVERIFY(fromAss.contains("there"));
         QVERIFY(!fromAss.contains("{\\i1}"));
+        QVERIFY(fromAss.contains("1\n"));
+
+        // Short WebVTT times, cue commas, CRLF and markup must still become SRT.
+        const QByteArray messy = "WEBVTT\r\n\r\n00:01.000 --> 00:02.500 align:start\r\nHello, <i>there</i>\r\n";
+        const auto cleaned = subs::toSrt(messy);
+        QVERIFY(cleaned.contains("00:00:01,000 --> 00:00:02,500"));
+        QVERIFY(cleaned.contains("Hello, there"));
+        QVERIFY(!cleaned.contains("<i>"));
+        QVERIFY(subs::needsSrt(QStringLiteral("https://cdn.test/captions"), messy));
+
+        const auto shifted = subs::shiftSrt(cleaned, 1.0);
+        QVERIFY(shifted.contains("00:00:00,000 --> 00:00:01,500"));
+
+        QCOMPARE(subs::resolveUrl(QUrl(QStringLiteral("https://cdn.test/ep/index.m3u8")), QStringLiteral("subs/en.vtt")).toString(),
+                 QStringLiteral("https://cdn.test/ep/subs/en.vtt"));
+        const auto hls = subs::hlsTracks("#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\",LANGUAGE=\"en\",URI=\"en.m3u8\"\n"
+                                         "#EXT-X-STREAM-INF:BANDWIDTH=1,SUBTITLES=\"subs\"\nmedia.m3u8\n",
+                                         QUrl(QStringLiteral("https://cdn.test/ep/master.m3u8")));
+        QCOMPARE(hls.size(), 1);
+        QCOMPARE(hls[0].url, QStringLiteral("https://cdn.test/ep/en.m3u8"));
+        QCOMPARE(hls[0].lang, QStringLiteral("en"));
+        const QVariantList tracks{QVariantMap{{"url", "https://cdn.test/es.vtt"}, {"lang", "es"}},
+                                  QVariantMap{{"url", "https://cdn.test/en.vtt"}, {"lang", "en"}}};
+        QCOMPARE(subs::pickTrack(tracks, QStringLiteral("en")), 1);
+        QCOMPARE(subs::pickTrack(tracks, QStringLiteral("off")), -1);
+        QCOMPARE(subs::pickTrack(tracks, {}, QStringLiteral("https://cdn.test/es.vtt")), 0);
     }
 
     void mergesChapterGaps() {

@@ -1951,6 +1951,22 @@
             <translation>Episode berikutnya</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>Teks terkirim ke TV</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>Tidak ada teks untuk episode ini</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>Teks sedang nonaktif</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>Tidak dapat mengirim teks</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>Hentikan transmisi</translation>
         </message>

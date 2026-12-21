@@ -6,7 +6,9 @@
 #include "Platform.h"
 #include "core/Http.h"
 #include "core/StreamRelay.h"
+#include "core/SubtitleConvert.h"
 
+#include <QEventLoop>
 #include <QHostInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -15,6 +17,7 @@
 #include <QNetworkDatagram>
 #include <QNetworkInterface>
 #include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QSslSocket>
 #include <QStringList>
 #include <QTime>
@@ -466,8 +469,7 @@ public:
         m_subs.clear();
         for (const auto &value : subtitles) {
             const auto track = value.toMap().value(QStringLiteral("url")).toString();
-            const auto path = QUrl(track).path().toLower();
-            if (path.endsWith(QLatin1String(".srt")) || path.endsWith(QLatin1String(".ttml")) || path.endsWith(QLatin1String(".dfxp"))) {
+            if (roku::subtitleUrlForRoku(track)) {
                 m_subs = track;
                 break;
             }
@@ -1094,36 +1096,59 @@ void Cast::play(const QString &deviceId, const QVariantMap &video, const QString
         return;
     }
     QVariantList subtitles;
-    const auto tracks = video.value(QStringLiteral("subtitles")).toList();
-    const auto choice = video.value(QStringLiteral("subtitleChoice")).toString().toLower();
-    int picked = -1;
-    auto score = [&](const QVariantMap &track) {
-        const auto lang = track.value(QStringLiteral("lang")).toString().toLower();
-        if (!choice.isEmpty() && choice != QLatin1String("off") && (lang.contains(choice) || choice.contains(lang)))
-            return 3;
-        if (lang.startsWith(QLatin1String("en")) || lang.contains(QLatin1String("english")))
-            return 2;
-        return 1;
-    };
-    int best = 0;
+    auto tracks = video.value(QStringLiteral("subtitles")).toList();
+    const auto choice = video.value(QStringLiteral("subtitleChoice")).toString();
+    const auto selectedUrl = subs::resolveUrl(source, video.value(QStringLiteral("subtitleUrl")).toString()).toString(QUrl::FullyEncoded);
+    const bool subsOff = choice.compare(QLatin1String("off"), Qt::CaseInsensitive) == 0 ||
+                         video.value(QStringLiteral("subtitleOff")).toBool();
     for (int i = 0; i < tracks.size(); ++i) {
-        const int fit = score(tracks[i].toMap());
-        if (fit > best) {
-            best = fit;
-            picked = i;
-        }
+        auto track = tracks[i].toMap();
+        const auto resolved = subs::resolveUrl(source, track.value(QStringLiteral("url")).toString());
+        if (resolved.isValid())
+            track.insert(QStringLiteral("url"), resolved.toString(QUrl::FullyEncoded));
+        tracks[i] = track;
     }
+    // HLS streams often keep captions only as a SUBTITLES rendition, which
+    // the phone player shows and the extension's subtitle list leaves out.
+    if (tracks.isEmpty() && !subsOff && hls) {
+        QNetworkRequest request(source);
+        request.setHeader(QNetworkRequest::UserAgentHeader, Http::userAgent());
+        for (const auto &[name, value] : headers)
+            request.setRawHeader(name, value);
+        request.setTransferTimeout(8000);
+        auto *reply = m_network->get(request);
+        QEventLoop wait;
+        QObject::connect(reply, &QNetworkReply::finished, &wait, &QEventLoop::quit);
+        wait.exec();
+        const auto body = reply->readAll();
+        const auto base = reply->url().isValid() ? reply->url() : source;
+        reply->deleteLater();
+        for (const auto &track : subs::hlsTracks(body, base))
+            tracks.append(QVariantMap{{"url", track.url}, {"lang", track.lang}, {"name", track.name}});
+    }
+    const int picked = subsOff ? -1 : subs::pickTrack(tracks, choice, selectedUrl);
     m_subtitlesSent = false;
+    m_subtitleStatus = subsOff ? QStringLiteral("off") : QStringLiteral("none");
     for (int i = 0; i < tracks.size(); ++i) {
         const auto track = tracks[i].toMap();
         const QUrl subUrl(track.value(QStringLiteral("url")).toString());
-        const auto shared = it->kind == QLatin1String("roku") && i == picked
-            ? m_proxy->shareSubtitle(subUrl, headers, it->host)
-            : m_proxy->share(subUrl, headers, it->host);
+        if (!subUrl.isValid())
+            continue;
+        const bool rokuPick = it->kind == QLatin1String("roku") && i == picked;
+        const auto shared = rokuPick ? m_proxy->shareSubtitle(subUrl, headers, it->host, it->kind == QLatin1String("roku") ? startAt : 0)
+                                     : m_proxy->share(subUrl, headers, it->host);
         if (!shared.isEmpty())
             subtitles.append(QVariantMap{{"url", shared}, {"lang", track.value(QStringLiteral("lang"))}});
-        if (it->kind == QLatin1String("roku") && i == picked && !shared.isEmpty())
-            m_subtitlesSent = true;
+        if (rokuPick) {
+            m_subtitlesSent = !shared.isEmpty() && roku::subtitleUrlForRoku(shared);
+            m_subtitleStatus = m_subtitlesSent ? QStringLiteral("sent") : QStringLiteral("failed");
+        }
+    }
+    if (it->kind != QLatin1String("roku") && !subtitles.isEmpty()) {
+        m_subtitlesSent = true;
+        m_subtitleStatus = QStringLiteral("sent");
+    } else if (it->kind == QLatin1String("roku") && picked >= 0 && !m_subtitlesSent && m_subtitleStatus != QLatin1String("failed")) {
+        m_subtitleStatus = QStringLiteral("failed");
     }
     if (it->kind == QLatin1String("dlna"))
         m_session = std::make_unique<DlnaSession>(*it, m_network);
@@ -1174,6 +1199,8 @@ void Cast::stop() {
     QTimer::singleShot(2000, session, [session] { delete session; });
     m_proxy->clear();
     m_state.clear();
+    m_subtitlesSent = false;
+    m_subtitleStatus.clear();
     emit stateChanged();
 }
 

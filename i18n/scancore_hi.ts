@@ -1951,6 +1951,22 @@
             <translation>अगला एपिसोड</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>उपशीर्षक टीवी पर भेजे गए</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>इस एपिसोड के लिए कोई उपशीर्षक नहीं</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>उपशीर्षक बंद हैं</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>उपशीर्षक नहीं भेजे जा सके</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>कास्ट करना बंद करें</translation>
         </message>

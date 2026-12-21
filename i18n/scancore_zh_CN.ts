@@ -1951,6 +1951,22 @@
             <translation>下一集</translation>
         </message>
         <message>
+            <source>Subtitles sent to the TV</source>
+            <translation>字幕已发送到电视</translation>
+        </message>
+        <message>
+            <source>No subtitles for this episode</source>
+            <translation>本集没有字幕</translation>
+        </message>
+        <message>
+            <source>Subtitles are off</source>
+            <translation>字幕已关闭</translation>
+        </message>
+        <message>
+            <source>Could not send subtitles</source>
+            <translation>无法发送字幕</translation>
+        </message>
+        <message>
             <source>Stop casting</source>
             <translation>停止投屏</translation>
         </message>

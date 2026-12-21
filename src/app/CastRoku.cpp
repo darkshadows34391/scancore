@@ -198,9 +198,10 @@ QString parseActiveAppId(const QByteArray &xml) {
 }
 
 bool subtitleUrlForRoku(const QString &url) {
+    // Media Assistant videoSubs accepts .srt, .ttml and .dfxp only. The
+    // proxy converts WebVTT, ASS and HLS subtitle playlists to .srt first.
     const auto path = QUrl(url).path().toLower();
-    return path.endsWith(QLatin1String(".srt")) || path.endsWith(QLatin1String(".ttml")) || path.endsWith(QLatin1String(".dfxp"))
-        || path.endsWith(QLatin1String(".vtt")) || path.endsWith(QLatin1String(".ass")) || path.endsWith(QLatin1String(".ssa"));
+    return path.endsWith(QLatin1String(".srt")) || path.endsWith(QLatin1String(".ttml")) || path.endsWith(QLatin1String(".dfxp"));
 }
 
 QUrl playOnRokuUrl(const QHostAddress &host, int port, const QString &mediaUrl, const QString &title, const QString &format, bool launch,
