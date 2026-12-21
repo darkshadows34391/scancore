@@ -2,6 +2,13 @@
 
 Downloads for the current version are listed on the [releases page](https://github.com/medium-gh/scancore/releases).
 
+## 3.6.4 — 2026-12-21
+
+Roku subtitle casting through Media Assistant is more reliable, and Cast is one tap from the player.
+
+- **Roku subtitles.** Subtitle casting via Media Assistant converts tracks to SRT more reliably, sends Content-Length on HEAD, falls back to HLS subtitle tracks, and handles timestamps, URLs, and cast subtitle status.
+- **Cast button.** A quick-access Cast button is on the video player top bar in portrait and landscape.
+
 ## 3.6.3 — 2026-12-20
 
 Fork release for in-app updates from `darkshadows34391/scancore`.
