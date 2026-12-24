@@ -266,7 +266,7 @@ const QVariantMap kDefaults{
     {"sourceLanguages", ""},
     {"englishOnlySources", false},
     {"hiddenSources", QStringList()},
-    {"unifiedChapters", false},
+    {"unifiedChapters", true},
     {"onboarded", false},
     {"autoUpdate", true},
     // Extension updates signed with a trusted key install by themselves.

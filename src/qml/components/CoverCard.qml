@@ -12,7 +12,7 @@ AbstractButton {
     // Library and history entries carry no referer: their source gives it
     // (sites that refuse covers without one, and extensions, which fetch
     // covers themselves).
-    property string referer: item.referer
+    property string referer: item.referer || item.coverReferer
         || (item.sourceUrl
             ? (item.media === "comic" ? Comics.imageReferer(item.sourceUrl) : item.media === "novel" ? Novels.imageReferer(item.sourceUrl)
                : item.media === "anime" ? Anime.imageReferer(item.source || "") : "") : "")

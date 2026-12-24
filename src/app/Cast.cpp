@@ -525,14 +525,35 @@ public:
     void pause() override { key(QStringLiteral("Play")); }
     void resume() override { key(QStringLiteral("Play")); }
     void seek(double seconds) override {
-        // HLS: Cast::seek re-shares with a playlist offset and calls load.
-        // MP4: skip with the remote's Fwd / InstantReplay keys.
+        // MP4: skip with the remote's Fwd / InstantReplay keys. HLS is
+        // handled by Cast::seek, which re-shares a trimmed playlist.
         const double delta = seconds - m_position;
         m_position = seconds;
         if (delta >= 8)
             key(QStringLiteral("Fwd"));
         else if (delta <= -8)
             key(QStringLiteral("InstantReplay"));
+        Cast::instance()->sessionPosition(m_position, m_duration);
+    }
+    void reload(const QString &url, double startAt) override {
+        // /launch restarts Media Assistant on the TV. While it is already
+        // playing, /input hands it the new playlist without leaving the app.
+        m_url = url;
+        m_startAt = startAt;
+        m_position = startAt;
+        m_played = false;
+        m_playing = false;
+        Cast::instance()->sessionState(QStringLiteral("buffering"));
+        const auto appId = m_appId.isEmpty() ? roku::kMediaAssistantId : m_appId;
+        const auto input = roku::playOnRokuUrl(m_device.host, m_device.port, m_url, m_title, m_format, false, appId, m_subs);
+        post(input, [this](bool ok, int status, const QByteArray &) {
+            if (ok || roku::ecpSuccess(status)) {
+                m_poll.start();
+                return;
+            }
+            if (status == 403)
+                Cast::instance()->sessionState(QStringLiteral("error"), roku::limitedControlMessage());
+        });
         Cast::instance()->sessionPosition(m_position, m_duration);
     }
     void stop() override {
@@ -1178,11 +1199,31 @@ void Cast::seek(double seconds) {
     if (!m_session)
         return;
     // Play on Roku cannot seek. For HLS, share a playlist that starts at
-    // `seconds` and launch it again; MP4 uses the Roku skip keys.
-    if (m_session->device().kind == QLatin1String("roku")) {
-        if (m_playHls && !m_playId.isEmpty()) {
-            play(m_playId, m_playVideo, m_playTitle, m_playCover, seconds);
-            return;
+    // `seconds` and hand it to the running receiver with /input. /launch
+    // would restart Media Assistant on the TV.
+    if (m_session->device().kind == QLatin1String("roku") && m_playHls && !m_playId.isEmpty()) {
+        const auto it = std::find_if(m_devices.begin(), m_devices.end(), [&](const Device &d) { return d.id == m_playId; });
+        if (it != m_devices.end()) {
+            Headers headers;
+            const auto wanted = m_playVideo.value(QStringLiteral("headers")).toMap();
+            for (auto h = wanted.begin(); h != wanted.end(); ++h)
+                headers.append({h.key().toUtf8(), h.value().toString().toUtf8()});
+            QUrl from(m_playVideo.value(QStringLiteral("url")).toString());
+            Headers forProxy = headers;
+            if (video::StreamRelay::wanted(from) && qgetenv("SCANCORE_STREAM_RELAY") != "0") {
+                const auto relayed = video::StreamRelay::wrap(from, headers);
+                if (relayed.host() == QLatin1String("127.0.0.1")) {
+                    from = relayed;
+                    forProxy.clear();
+                }
+            }
+            const auto url = m_proxy->share(from, forProxy, it->host, seconds, true);
+            if (!url.isEmpty()) {
+                m_session->reload(url, seconds);
+                m_position = seconds;
+                emit positionChanged();
+                return;
+            }
         }
     }
     m_session->seek(seconds);

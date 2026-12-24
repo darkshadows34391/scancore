@@ -29,6 +29,7 @@ Item {
     signal toggleSaved()
     signal authorClicked(string name)
     signal genreClicked(string genre)
+    signal coverActivated()
 
     width: parent ? parent.width : 900
     implicitHeight: Math.max(info.y + info.height, coverBox.y + coverBox.height) + 34
@@ -113,6 +114,10 @@ Item {
             source: header.series.cover || ""
             referer: header.coverReferer
             title: header.series.title || ""
+        }
+        TapHandler {
+            onTapped: header.coverActivated()
+            onLongPressed: header.coverActivated()
         }
     }
 

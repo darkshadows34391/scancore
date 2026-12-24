@@ -68,7 +68,7 @@ QVariantMap shapeEntry(QVariantMap row) {
 }
 
 // What the user can change about a series (Edit details).
-const char *const kEditable[] = {"title", "description", "author", "status", "genres", "cover"};
+const char *const kEditable[] = {"title", "description", "author", "status", "genres", "cover", "coverReferer"};
 
 // Where the source's own value stays once the user's is shown: "title" →
 // "originalTitle".

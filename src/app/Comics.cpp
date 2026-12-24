@@ -758,6 +758,59 @@ Task *Comics::unifiedChapters(const QVariantMap &series) {
     });
 }
 
+Task *Comics::sourceCovers(const QVariantMap &series) {
+    return Task::run([series]() -> QVariant {
+        const auto title = series.value(QStringLiteral("title")).toString();
+        QVariantList out;
+        QSet<QString> seen;
+        const auto add = [&](const QString &source, const QString &label, const QString &cover, const QString &url, const QString &referer) {
+            if (cover.isEmpty() || seen.contains(cover))
+                return;
+            seen.insert(cover);
+            out.append(QVariantMap{{"source", source}, {"label", label}, {"cover", cover}, {"url", url}, {"referer", referer}});
+        };
+        const auto ownUrl = series.value(QStringLiteral("sourceUrl")).toString();
+        add(series.value(QStringLiteral("source")).toString(), series.value(QStringLiteral("sourceLabel")).toString(),
+            series.value(QStringLiteral("cover")).toString(), ownUrl, QString());
+        if (!ownUrl.isEmpty()) {
+            try {
+                auto source = requireSource(ownUrl);
+                if (const auto details = source->details(ownUrl); details && !details->cover.isEmpty())
+                    add(source->key(), source->label(), details->cover, ownUrl, source->imageReferer());
+            } catch (const Error &) {
+            }
+        }
+        for (const auto &source : Registry::all()) {
+            if (!source->enabled() || source->key() == QLatin1String("local") || source->key() == series.value(QStringLiteral("source")).toString())
+                continue;
+            if (!chapters::englishLanguage(source->language()) || !App::instance()->sourceListed(source->key(), source->language()))
+                continue;
+            try {
+                const auto found = source->search(title);
+                const Summary *match = nullptr;
+                for (const auto &item : found) {
+                    if (item.title.compare(title, Qt::CaseInsensitive) == 0) {
+                        match = &item;
+                        break;
+                    }
+                    if (!match)
+                        match = &item;
+                }
+                if (!match)
+                    continue;
+                QString cover = match->cover;
+                if (cover.isEmpty()) {
+                    if (const auto details = source->details(match->url); details)
+                        cover = details->cover;
+                }
+                add(source->key(), source->label(), cover, match->url, source->imageReferer());
+            } catch (const Error &) {
+            }
+        }
+        return out;
+    });
+}
+
 Task *Comics::series(const QString &url, const QVariantMap &summary) {
     return Task::run([url, summary]() -> QVariant {
         auto source = requireSource(url);

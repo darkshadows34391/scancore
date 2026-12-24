@@ -266,6 +266,23 @@ private slots:
         QCOMPARE(query.queryItemValue(QStringLiteral("videoSubs"), QUrl::FullyDecoded), shared.toString());
         QVERIFY(launch.toString(QUrl::FullyEncoded).contains(QLatin1String("videoSubs=http%3A%2F%2F")));
     }
+
+    void mediaAssistantSeekDoesNotLaunch() {
+        // Skip / seek while Media Assistant is already playing must talk to
+        // the running channel with /input. /launch/782875 restarts the app.
+        const QHostAddress host(QStringLiteral("192.168.1.20"));
+        const auto seek = roku::playOnRokuUrl(host, 8060, QStringLiteral("http://192.168.1.9:9/r/t/index.m3u8"),
+                                              QStringLiteral("Episode 1"), QStringLiteral("hls"), false,
+                                              roku::kMediaAssistantId);
+        QCOMPARE(seek.path(), QStringLiteral("/input"));
+        QVERIFY(!seek.path().contains(QLatin1String("/launch")));
+        QVERIFY(!seek.toString().contains(QLatin1String("/launch/782875")));
+        QVERIFY(!seek.toString().contains(QLatin1String("/input/782875")));
+        const auto launch = roku::playOnRokuUrl(host, 8060, QStringLiteral("http://192.168.1.9:9/r/t/index.m3u8"),
+                                                QStringLiteral("Episode 1"), QStringLiteral("hls"), true,
+                                                roku::kMediaAssistantId);
+        QCOMPARE(launch.path(), QStringLiteral("/launch/782875"));
+    }
 };
 
 QTEST_GUILESS_MAIN(CastTests)
