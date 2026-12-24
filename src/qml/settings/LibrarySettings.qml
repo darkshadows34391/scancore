@@ -59,6 +59,20 @@ SettingsPane {
             title: qsTr("Announcements from SCANCORE")
             Toggle { checked: App.settings.announcements !== false; onToggled: App.setSetting("announcements", checked) }
         }
+        SettingRow {
+            visible: App.platform === "android"
+            iconName: "bell"
+            title: qsTr("Send a test notification")
+            description: qsTr("Shows one in Android's notification shade.")
+            ScButton {
+                text: qsTr("Send")
+                compact: true
+                onClicked: {
+                    if (!Notifications.systemAllowed()) Notifications.askPermission()
+                    else Notifications.testSystem()
+                }
+            }
+        }
     }
 
     // Every list in the library's order (issue #9): the built-in ones can

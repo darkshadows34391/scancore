@@ -8,9 +8,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.IBinder;
-import android.os.PersistableBundle;
 
 // Library update checks while SCANCORE is not on screen (src/app/App.cpp,
 // scheduleLibraryCheck). Android ends an app soon after it leaves the screen,
@@ -33,6 +33,9 @@ public final class LibraryCheckJob extends JobService {
     // asked); 0 or less cancels it. Rescheduled only when that changes, as
     // rescheduling a periodic job restarts its wait.
     public static void schedule(Context context, int hours, boolean unmetered, boolean charging) {
+        Notify.prepare(context);
+        context.getSharedPreferences("scancore_library_check", Context.MODE_PRIVATE).edit()
+            .putInt("hours", hours).putBoolean("unmetered", unmetered).putBoolean("charging", charging).apply();
         JobScheduler scheduler = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (scheduler == null) return;
         if (hours <= 0) {
@@ -56,6 +59,14 @@ public final class LibraryCheckJob extends JobService {
         } catch (RuntimeException e) {
             // Too many jobs, or the permission missing: the app's own timer remains.
         }
+    }
+
+    // After a restart or an update, when the Qt app is not running yet.
+    public static void rescheduleFromPrefs(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences("scancore_library_check", Context.MODE_PRIVATE);
+        if (!prefs.contains("hours"))
+            return;
+        schedule(context, prefs.getInt("hours", 2), prefs.getBoolean("unmetered", false), prefs.getBoolean("charging", false));
     }
 
     // The app's check is over (Platform.cpp).
@@ -89,7 +100,7 @@ public final class LibraryCheckJob extends JobService {
             public void onBindingDied(ComponentName name) { done(job); }
 
             @Override
-            public void onNullBinding(ComponentName name) {}
+            public void onNullBinding(ComponentName name) { done(job); }
         };
         try {
             if (bindService(new Intent(this, LibraryCheckService.class), connection, Context.BIND_AUTO_CREATE)) return true;

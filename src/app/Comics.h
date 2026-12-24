@@ -82,6 +82,8 @@ public:
     Q_INVOKABLE sc::Task *series(const QString &url, const QVariantMap &summary = {});
     // Chapters from enabled English sources, merged by chapter number.
     Q_INVOKABLE sc::Task *unifiedChapters(const QVariantMap &series);
+    // Distinct covers from the same matched sources: [{source, label, cover, url, referer}].
+    Q_INVOKABLE sc::Task *sourceCovers(const QVariantMap &series);
     // {panels: [{url, width, height}], referer, offline}
     Q_INVOKABLE sc::Task *panels(const QString &chapterUrl, const QString &seriesId = QString(),
                                  const QString &unitKey = QString(), const QString &chapterName = QString());

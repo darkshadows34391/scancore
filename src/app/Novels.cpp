@@ -6,6 +6,7 @@
 #include "Downloads.h"
 #include "Library.h"
 #include "Resolve.h"
+#include "core/ChapterMerge.h"
 #include "core/Database.h"
 #include "core/Parallel.h"
 #include "core/Text.h"
@@ -15,6 +16,7 @@
 
 #include <QElapsedTimer>
 #include <QJsonDocument>
+#include <QSet>
 
 namespace sc {
 
@@ -331,6 +333,90 @@ QVariantList Novels::fetchUnits(const QString &url) {
     QList<ChapterRef> chapters;
     requireSource(url)->book(url, chapters);
     return unitsFrom(chapters);
+}
+
+Task *Novels::unifiedChapters(const QVariantMap &series) {
+    return Task::run([series]() -> QVariant {
+        const auto title = series.value(QStringLiteral("title")).toString();
+        QVariantList lists;
+        const auto ownUrl = series.value(QStringLiteral("sourceUrl")).toString();
+        if (!ownUrl.isEmpty()) {
+            try {
+                lists.append(QVariantMap{{"source", series.value(QStringLiteral("source"))}, {"chapters", fetchUnits(ownUrl)}});
+            } catch (const Error &) {
+            }
+        }
+        for (const auto &source : Registry::all()) {
+            if (!source->config().enabled || source->key() == QLatin1String("local")
+                || source->key() == series.value(QStringLiteral("source")).toString())
+                continue;
+            if (!chapters::englishLanguage(source->config().language) || !App::instance()->sourceListed(source->key(), source->config().language))
+                continue;
+            try {
+                const auto found = source->search(title);
+                QString match;
+                for (const auto &item : found) {
+                    if (item.title.compare(title, Qt::CaseInsensitive) == 0) {
+                        match = item.url;
+                        break;
+                    }
+                    if (match.isEmpty())
+                        match = item.url;
+                }
+                if (match.isEmpty())
+                    continue;
+                lists.append(QVariantMap{{"source", source->key()}, {"chapters", fetchUnits(match)}});
+            } catch (const Error &) {
+            }
+        }
+        return chapters::merge(lists);
+    });
+}
+
+Task *Novels::sourceCovers(const QVariantMap &series) {
+    return Task::run([series]() -> QVariant {
+        const auto title = series.value(QStringLiteral("title")).toString();
+        QVariantList out;
+        QSet<QString> seen;
+        const auto add = [&](const QString &source, const QString &label, const QString &cover, const QString &url, const QString &referer) {
+            if (cover.isEmpty() || seen.contains(cover))
+                return;
+            seen.insert(cover);
+            out.append(QVariantMap{{"source", source}, {"label", label}, {"cover", cover}, {"url", url}, {"referer", referer}});
+        };
+        const auto ownUrl = series.value(QStringLiteral("sourceUrl")).toString();
+        add(series.value(QStringLiteral("source")).toString(), series.value(QStringLiteral("sourceLabel")).toString(),
+            series.value(QStringLiteral("cover")).toString(), ownUrl, QString());
+        for (const auto &source : Registry::all()) {
+            if (!source->config().enabled || source->key() == QLatin1String("local")
+                || source->key() == series.value(QStringLiteral("source")).toString())
+                continue;
+            if (!chapters::englishLanguage(source->config().language) || !App::instance()->sourceListed(source->key(), source->config().language))
+                continue;
+            try {
+                const auto found = source->search(title);
+                const Book *match = nullptr;
+                for (const auto &item : found) {
+                    if (item.title.compare(title, Qt::CaseInsensitive) == 0) {
+                        match = &item;
+                        break;
+                    }
+                    if (!match)
+                        match = &item;
+                }
+                if (!match)
+                    continue;
+                QString cover = match->cover;
+                if (cover.isEmpty()) {
+                    QList<ChapterRef> chapters;
+                    cover = source->book(match->url, chapters).cover;
+                }
+                add(source->key(), source->label(), cover, match->url, source->imageReferer());
+            } catch (const Error &) {
+            }
+        }
+        return out;
+    });
 }
 
 Task *Novels::book(const QString &url, const QVariantMap &summary) {

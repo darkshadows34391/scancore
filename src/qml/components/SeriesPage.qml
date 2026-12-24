@@ -41,16 +41,21 @@ Item {
     // Until the site answers, the chapter list saved last time (if any).
     readonly property var storedChapters: Library.storedUnits(seriesId)
     property var unifiedTask: null
-    readonly property var chapters: unifiedTask && unifiedTask.ok && unifiedTask.result.length
+    // Default: one chapter list with gaps filled from other enabled sources.
+    // The corner Sources button shows this source's own list instead.
+    property bool sourcesOpen: false
+    readonly property bool unifiedOn: !sourcesOpen && !local && App.settings.unifiedChapters !== false
+    readonly property var chapters: unifiedOn && unifiedTask && unifiedTask.ok && unifiedTask.result.length
         ? unifiedTask.result
         : (task && task.ok ? task.result.chapters : storedChapters)
     function refreshUnified() {
-        if (media !== "comic" || App.settings.unifiedChapters !== true || !(series.title || summary.title)) {
+        if (!unifiedOn || !(series.title || summary.title)) {
             unifiedTask = null
             return
         }
-        unifiedTask = Comics.unifiedChapters(series)
+        unifiedTask = media === "novel" ? Novels.unifiedChapters(series) : Comics.unifiedChapters(series)
     }
+    onSourcesOpenChanged: refreshUnified()
     // The library as of when this page was last in sight: while a reader or
     // the player sits on top, progress saves every few seconds and would
     // re-query and re-sort this page each time, out of sight.
@@ -194,7 +199,12 @@ Item {
     // Rows, or a grid: two or more chapters to a line.
     readonly property bool grid: (chapterSettings.layout || App.settings.chapterLayout || "list") === "grid"
     readonly property int columns: grid ? Math.max(2, Math.floor((list.width - 2 * Theme.gutter) / 240)) : 1
-    readonly property string coverReferer: media === "comic" ? Comics.imageReferer(url) : ""
+    readonly property string coverReferer: {
+        App.dependOn(page.libraryRevision)
+        if (page.shown.coverReferer)
+            return page.shown.coverReferer
+        return media === "comic" ? Comics.imageReferer(url) : (media === "novel" ? Novels.imageReferer(url) : "")
+    }
     // Comick's catalogue id: the comic's own when opened from the catalogue,
     // else its title matched there. It ties the series to its comments and
     // reviews, shared by every source of it.
@@ -467,10 +477,11 @@ Item {
                     Toggle {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        checked: parent.modelData.key === "unified" ? App.settings.unifiedChapters === true : page.chapterSettings[parent.modelData.key] === true
+                        checked: parent.modelData.key === "unified" ? App.settings.unifiedChapters !== false : page.chapterSettings[parent.modelData.key] === true
                         onToggled: {
                             if (parent.modelData.key === "unified") {
                                 App.setSetting("unifiedChapters", checked)
+                                page.sourcesOpen = !checked
                                 page.refreshUnified()
                             } else page.setChapterSetting(parent.modelData.key, checked ? true : null)
                         }
@@ -619,6 +630,7 @@ Item {
 
     ReadFromDialog { id: readFrom }
     EditDetailsDialog { id: editDetails }
+    CoverPickerDialog { id: coverPicker }
 
     MigrateDialog {
         id: migrate
@@ -711,7 +723,9 @@ Item {
                 id: details
                 series: page.shown
                 coverReferer: page.coverReferer
-                kicker: (page.series.sourceLabel || page.series.source || "") + (page.media === "novel" ? qsTr(" · Novel") : qsTr(" · Comic"))
+                onCoverActivated: if (!page.local) coverPicker.start(page.shown, page.seriesId, page.media)
+                kicker: (page.sourcesOpen || page.local ? (page.series.sourceLabel || page.series.source || "") : qsTr("Chapters"))
+                        + (page.media === "novel" ? qsTr(" · Novel") : qsTr(" · Comic"))
                 meta: [
                     page.shown.status,
                     page.chapters.length === 1 ? qsTr("1 chapter") : page.chapters.length ? qsTr("%1 chapters").arg(page.chapters.length) : "",
@@ -799,6 +813,21 @@ Item {
                 }
                 IconButton {
                     visible: !page.local
+                    iconName: "layers"
+                    filled: true
+                    active: page.sourcesOpen
+                    tip: qsTr("Sources")
+                    onClicked: page.sourcesOpen = !page.sourcesOpen
+                }
+                IconButton {
+                    visible: !page.local
+                    iconName: "image"
+                    filled: true
+                    tip: qsTr("Change cover")
+                    onClicked: coverPicker.start(page.shown, page.seriesId, page.media)
+                }
+                IconButton {
+                    visible: !page.local && page.sourcesOpen
                     iconName: "arrow-right-left"
                     filled: true
                     tip: qsTr("Move to another source")

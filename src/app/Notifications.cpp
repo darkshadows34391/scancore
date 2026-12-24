@@ -5,6 +5,7 @@
 #include "SiteNotifications.h"
 #include "core/Database.h"
 
+#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QJsonDocument>
 
@@ -114,6 +115,10 @@ void Notifications::add(const QString &kind, const QString &title, const QString
     post({kind, QString(), title, body, {}, system});
 }
 
+void Notifications::testSystem() {
+    post({QStringLiteral("app"), QStringLiteral("test"), tr("SCANCORE"), tr("Notifications are working."), {}, true, true});
+}
+
 void Notifications::post(const Item &item) {
     runInBackground([item] {
         const auto action = QString::fromUtf8(QJsonDocument::fromVariant(item.action).toJson(QJsonDocument::Compact));
@@ -130,7 +135,8 @@ void Notifications::post(const Item &item) {
             auto *self = instance();
             self->refreshUnread();
             emit self->arrived(item.title, item.body);
-            const bool onScreen = QGuiApplication::applicationState() == Qt::ApplicationActive;
+            auto *gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance());
+            const bool onScreen = gui && gui->applicationState() == Qt::ApplicationActive;
             if (item.system && (item.urgent || !onScreen) && !platform::notify(item.title, item.body, item.key.isEmpty() ? item.kind : item.key))
                 App::instance()->notify(item.title, item.body);
         });

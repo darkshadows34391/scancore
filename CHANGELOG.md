@@ -2,6 +2,14 @@
 
 Downloads for the current version are listed on the [releases page](https://github.com/medium-gh/scancore/releases).
 
+## 3.6.5 — 2026-12-24
+
+New chapter notifications on Android run again while SCANCORE is closed.
+
+- **Library checks.** The closed-app check no longer crashes when a source asks for a browser check, the check process can use its own WebView, and the system job is restored after a restart or update. Settings → Library can send a test notification.
+- **Roku casting.** Skip and seek while casting to Media Assistant no longer relaunch the channel on the TV.
+- **Chapters.** Manga and novel pages show one gap-filled chapter list by default. Sources and Change cover sit in the corner of the details page.
+
 ## 3.6.4 — 2026-12-21
 
 Roku subtitle casting through Media Assistant is more reliable, and Cast is one tap from the player.

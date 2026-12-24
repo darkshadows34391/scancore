@@ -42,6 +42,10 @@ public:
     Q_INVOKABLE sc::Task *search(const QString &query, const QString &source = QStringLiteral("all"));
     // {series, chapters, offline}
     Q_INVOKABLE sc::Task *book(const QString &url, const QVariantMap &summary = {});
+    // Chapters from enabled English sources, merged by chapter number.
+    Q_INVOKABLE sc::Task *unifiedChapters(const QVariantMap &series);
+    // Distinct covers from the same matched sources: [{source, label, cover, url, referer}].
+    Q_INVOKABLE sc::Task *sourceCovers(const QVariantMap &series);
     // {title, blocks: [{kind, text, html}], offline}
     Q_INVOKABLE sc::Task *chapter(const QString &chapterUrl, const QString &seriesId = QString());
 

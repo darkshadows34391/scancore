@@ -126,7 +126,7 @@ private:
     QString m_error;
     double m_position = 0;
     double m_duration = 0;
-    // Last play, so a Roku seek can re-launch Play on Roku at a new offset.
+    // Last play, so a Roku HLS seek can re-share the playlist at a new offset.
     QString m_playId;
     QVariantMap m_playVideo;
     QString m_playTitle;
@@ -148,6 +148,11 @@ public:
     virtual void pause() = 0;
     virtual void resume() = 0;
     virtual void seek(double seconds) = 0;
+    // Already playing: change the stream without relaunching the TV app.
+    virtual void reload(const QString &url, double startAt) {
+        Q_UNUSED(url)
+        seek(startAt);
+    }
     virtual void stop() = 0;
 
 protected:

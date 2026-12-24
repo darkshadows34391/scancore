@@ -266,7 +266,7 @@ const QVariantMap kDefaults{
     {"sourceLanguages", ""},
     {"englishOnlySources", false},
     {"hiddenSources", QStringList()},
-    {"unifiedChapters", false},
+    {"unifiedChapters", true},
     {"onboarded", false},
     {"autoUpdate", true},
     // Extension updates signed with a trusted key install by themselves.
@@ -898,7 +898,11 @@ void App::cancelSiteCheck(const QString &url) { answerReader(url, false); }
 // One window per site: requests that meet the same check wait on it together.
 // Not while SCANCORE is in the background, and not longer than 90 seconds.
 void App::askReader(const QString &url, std::function<void(const QJsonValue &)> answer) {
-    if (qGuiApp->applicationState() != Qt::ApplicationActive || CookieJar::isProtected(QUrl(url)))
+    // The windowless library check is a QAndroidService, not a QGuiApplication.
+    // qGuiApp is then a bad cast and a Cloudflare source crashed the check
+    // before any new-chapter notification could be posted.
+    auto *gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance());
+    if (g_windowless || !gui || gui->applicationState() != Qt::ApplicationActive || CookieJar::isProtected(QUrl(url)))
         return answer(QJsonObject{{"passed", false}});
     // A search across many sources: not now (the host does not count it as
     // the reader declining).

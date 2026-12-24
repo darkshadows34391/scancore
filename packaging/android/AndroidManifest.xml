@@ -24,6 +24,7 @@
          controls on the lock screen (ReadAloudService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Library update checks carry on after a restart (LibraryCheckJob). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- %%INSERT_PERMISSIONS -->
@@ -179,6 +180,7 @@
         <service
             android:name="com.mediumdev.scancore.LibraryCheckService"
             android:process=":check"
+            android:foregroundServiceType="dataSync"
             android:exported="false">
             <meta-data
                 android:name="android.app.lib_name"
@@ -187,6 +189,17 @@
                 android:name="android.app.arguments"
                 android:value="--library-check" />
         </service>
+
+        <!-- Puts the library-check job back if One UI dropped it over a
+             restart or an update. -->
+        <receiver
+            android:name="com.mediumdev.scancore.LibraryCheckBoot"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

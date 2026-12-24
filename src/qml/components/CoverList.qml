@@ -58,7 +58,7 @@ Item {
             readonly property bool seen: !!row.entry && row.entry.media === "anime" && Router.showAnimeStatus
                 && Router.seenToEnd(row.entry, Router.animeStatus[row.entry.id] || null)
             readonly property string referer: !row.entry ? ""
-                : row.entry.referer || (row.entry.sourceUrl && !row.entry.sourceUrl.startsWith("http")
+                : row.entry.referer || row.entry.coverReferer || (row.entry.sourceUrl && !row.entry.sourceUrl.startsWith("http")
                     ? (row.entry.media === "comic" ? Comics.imageReferer(row.entry.sourceUrl)
                        : row.entry.media === "novel" ? Novels.imageReferer(row.entry.sourceUrl) : "") : "")
             visible: row.entry !== null
