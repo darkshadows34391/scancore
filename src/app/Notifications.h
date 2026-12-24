@@ -37,6 +37,9 @@ public:
     Q_INVOKABLE void clear();
     // One from QML (and development hooks).
     Q_INVOKABLE void add(const QString &kind, const QString &title, const QString &body, bool system = false);
+    // Posts a system notification even while SCANCORE is on screen, so
+    // Settings can confirm Android is showing them.
+    Q_INVOKABLE void testSystem();
 
     struct Item {
         // chapters, announcement, extensions, app
